@@ -59,6 +59,7 @@ button.primary:hover:not(:disabled) { background: var(--ds-background-brand-bold
 button.subtle { border-color: transparent; background: none; color: var(--soft); }
 button.subtle:hover:not(:disabled) { background: var(--sunk); color: var(--text); }
 button.danger { background: var(--ds-background-danger-bold, #c9372c); color: var(--ds-text-inverse, #fff); border-color: transparent; }
+button.danger:hover:not(:disabled) { background: var(--ds-background-danger-bold-hovered, #ae2e24); }
 :focus-visible { outline: 2px solid var(--ds-border-focused, #388bff); outline-offset: 2px; }
 input:not([type='checkbox']), select, textarea { width: 100%; background: var(--paper); border: 1px solid var(--input); border-radius: 4px; padding: 6px 8px; min-height: 34px; }
 textarea { resize: vertical; }
