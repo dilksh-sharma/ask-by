@@ -1,0 +1,200 @@
+app:
+  id: ari:cloud:ecosystem::app/5820f984-4d46-451d-9d66-0410a280cba7
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: askby
+    description: Last day to cancel a contract, and whether the Jira work will be done by then
+    keywords:
+      - contract-renewal
+      - notice-period
+      - deadlines
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+    - read:object:jira
+    - write:object:jira
+    - delete:object:jira
+
+resources:
+  - key: ui
+    path: static/ui
+  - key: icons
+    path: icons
+  - key: prompts
+    path: prompts
+
+modules:
+  jira:globalPage:
+    - key: ask-by-page
+      title: Ask By
+      icon: resource:icons;ask-by.svg
+      resource: ui
+      resolver:
+        function: resolver
+  jira:issuePanel:
+    - key: ask-by-panel
+      title: Ask By
+      icon: resource:icons;ask-by.svg
+      resource: ui
+      resolver:
+        function: resolver
+
+  trigger:
+    - key: issue-updated
+      function: on-issue-updated
+      events:
+        - avi:jira:updated:issue
+  scheduledTrigger:
+    - key: daily-check
+      function: daily
+      interval: day
+
+  graph:connector:
+    - key: agreements-connector
+      name: Ask By agreements
+      icons:
+        light: resource:icons;ask-by.svg
+        dark: resource:icons;ask-by.svg
+      objectTypes:
+        - atlassian:document
+      datasource:
+        onConnectionChange:
+          function: on-connection-change
+
+  rovo:agent:
+    - key: ask-by-agent
+      name: Ask By
+      description: Tells you the last day you can cancel a contract or ask for more
+        time, whether your Jira work will be done by then, and drafts the
+        letter.
+      icon: resource:icons;ask-by.svg
+      prompt: resource:prompts;agent.md
+      conversationStarters:
+        - Which contracts renew soon, and can we still cancel?
+        - Will this work be finished before the last day to cancel?
+        - What happens if this slips by three weeks?
+      actions:
+        - list-agreements
+        - check-agreement
+        - what-if
+        - draft-letter
+  rovo:mcp:
+    - key: ask-by-mcp
+      name: Ask By
+      tools:
+        - list-agreements
+        - check-agreement
+        - what-if
+        - draft-letter
+
+  action:
+    - key: list-agreements
+      name: List agreements
+      function: list-agreements-fn
+      actionVerb: GET
+      description: Lists the agreements the person can see, most urgent first, with
+        the last day to cancel or to ask for more time.
+      inputs: {}
+    - key: check-agreement
+      name: Check an agreement
+      function: check-agreement-fn
+      actionVerb: GET
+      description: Gives the last day to cancel an agreement or ask for more time,
+        whether the linked Jira work finishes by then, and why.
+      inputs:
+        agreement:
+          title: Agreement
+          type: string
+          required: false
+          description: Agreement name or contract reference. Leave empty to use the work
+            item.
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira key such as LAB-12. Leave empty to use the work item on screen.
+    - key: what-if
+      name: Try a different date
+      function: what-if-fn
+      actionVerb: GET
+      description: Shows how the answer changes if one linked work item finished on
+        another date. Changes nothing in Jira.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The work item that would move, such as LAB-12. Leave empty to use
+            the one on screen.
+        newDueDate:
+          title: New due date
+          type: string
+          required: true
+          description: The date to try, as YYYY-MM-DD.
+    - key: draft-letter
+      name: Draft a letter
+      function: draft-fn
+      actionVerb: GET
+      description: Writes a draft letter to cancel a renewal, to ask for a shorter
+        renewal, or to ask for more time. Sends nothing.
+      inputs:
+        agreement:
+          title: Agreement
+          type: string
+          required: false
+          description: Agreement name or contract reference. Leave empty to use the work
+            item.
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira key such as LAB-12. Leave empty to use the work item on screen.
+        reason:
+          title: Reason
+          type: string
+          required: false
+          description: Why more time is needed, as the person said it. Never invent this.
+            Not needed to cancel.
+        cancel:
+          title: Cancel
+          type: boolean
+          required: false
+          description: True to cancel the renewal, false to ask for a shorter one or for
+            more time. Ask the person first.
+        newEndDate:
+          title: New end date
+          type: string
+          required: false
+          description: Requested end date as YYYY-MM-DD. Leave empty for a suggestion.
+        needsMoreFunds:
+          title: Needs more money
+          type: boolean
+          required: false
+          description: True only if the person says more money is needed.
+        changesScope:
+          title: Changes scope
+          type: boolean
+          required: false
+          description: True only if the person says the agreed scope changes.
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: on-issue-updated
+      handler: index.onIssueUpdated
+    - key: daily
+      handler: index.daily
+      timeoutSeconds: 600
+    - key: on-connection-change
+      handler: index.onConnectionChange
+    - key: list-agreements-fn
+      handler: index.listAgreementsAction
+    - key: check-agreement-fn
+      handler: index.checkAgreementAction
+    - key: what-if-fn
+      handler: index.whatIfAction
+    - key: draft-fn
+      handler: index.draftAction

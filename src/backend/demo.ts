@@ -1,0 +1,119 @@
+import { addDays, type Terms, type ISODate } from '../engine';
+import type { Agreement } from '../shared';
+import { UserError, createIssues, deleteIssue, finishIssue, getProject, projectAccess, taskTypeId } from './jira';
+import { deleteAgreement, listAgreements, putAgreement, putLinks } from './store';
+import { unpublish } from './graph';
+import type { Who } from './service';
+
+// Made-up agreements with dates counted from today, so the demo tells the same
+// story whenever it is loaded.
+
+interface DemoAgreement {
+  name: string; reference: string; party: string; noticeTo?: string;
+  terms: Terms;
+  work: { summary: string; dueDate?: ISODate; done?: boolean }[];
+}
+
+/** First date on or after `d` whose last day to act (`notice` days earlier) is a Sunday. */
+function endWithSundayCutoff(d: ISODate, notice: number): ISODate {
+  while (new Date(`${addDays(d, -notice)}T00:00:00Z`).getUTCDay() !== 0) d = addDays(d, 1);
+  return d;
+}
+
+/**
+ * Finished work that shows a pattern: usually 12 days late. Jira records the finish as the
+ * moment it is moved to Done, so each due date is set this many days before today.
+ */
+const PAST_WORK: [summary: string, daysLate: number][] = [
+  ['Move payroll to the new provider', 18], ['Set up the new phone system', 16], ['Switch the expenses tool', 15],
+  ['Replace the meeting room screens', 14], ['Move the shared calendar', 13], ['Close the old storage account', 12],
+  ['Order laptops for new starters', 12], ['Update the onboarding guide', 11], ['Review the travel policy', 0], ['Tidy up supplier records', -2],
+];
+
+export function demoAgreements(today: ISODate): DemoAgreement[] {
+  const day = (n: number) => addDays(today, n);
+  const helpdesk = endWithSundayCutoff(day(112), 90);
+  const website = endWithSundayCutoff(day(95), 30);
+  const base = { ruleId: 'custom', oneTimeUsed: false, oneTimeProhibited: false };
+  const renews = { ...base, kind: 'renews' as const, renewMonths: 12 };
+  const ends = { ...base, kind: 'ends' as const };
+  const usd = (amount: number) => ({ amount, currency: 'USD' });
+  return [
+    {
+      name: 'Helpdesk software', reference: 'DEMO-2231', party: 'Example Desk Inc.', noticeTo: 'contracts@example.com, in writing',
+      terms: { ...renews, endDate: helpdesk, notice: { count: 90, unit: 'days' }, cost: usd(48000) },
+      work: [
+        { summary: 'Choose the new helpdesk', dueDate: day(-6), done: true },
+        { summary: 'Move tickets and macros to the new helpdesk', dueDate: addDays(helpdesk, -90 - 2) },
+        { summary: 'Train the support team', dueDate: addDays(helpdesk, -90 - 9) },
+      ],
+    },
+    {
+      name: 'Office cleaning', reference: 'DEMO-0417', party: 'Example Cleaning Ltd', noticeTo: 'Recorded post to the registered office',
+      terms: { ...renews, endDate: day(140), notice: { count: 3, unit: 'months' }, cost: usd(14400), leadWeeks: 6 },
+      work: [{ summary: 'Get two other cleaning quotes' }],
+    },
+    {
+      name: 'Design tool licences', reference: 'DEMO-1180', party: 'Example Design Co.',
+      terms: { ...renews, endDate: day(24), notice: { count: 30, unit: 'days' }, cost: usd(9600) },
+      work: [{ summary: 'Check who still uses the design tool', dueDate: day(10) }],
+    },
+    {
+      name: 'Clinic website rebuild', reference: 'DEMO-3310', party: 'Example Clinic', noticeTo: 'The client project lead, by email',
+      terms: { ...ends, endDate: website, notice: { count: 30, unit: 'days' } },
+      work: [
+        { summary: 'Design the booking pages', dueDate: day(30) },
+        { summary: 'Move patient forms and launch', dueDate: addDays(website, -18) },
+      ],
+    },
+    {
+      name: 'Soil carbon research grant', reference: 'DEMO-1874', party: 'National Science Foundation',
+      terms: { ...ends, endDate: day(76), ruleId: 'nsf', oneTimeUsed: true },
+      work: [
+        { summary: 'Collect winter soil cores', dueDate: day(20) },
+        { summary: 'Lab analysis of carbon content', dueDate: day(97) },
+      ],
+    },
+  ];
+}
+
+async function requireAdmin(projectId: unknown): Promise<string> {
+  if (typeof projectId !== 'string' || !/^\d+$/.test(projectId)) throw new UserError('Choose a Jira project.');
+  if (!(await projectAccess(projectId)).admin) throw new UserError('Only a project admin can load or remove demo data.');
+  return projectId;
+}
+
+export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
+  const project = await getProject(await requireAdmin(projectId));
+  if ((await listAgreements()).some((g) => g.projectId === project.id && g.demoIssueIds)) throw new UserError('Demo data is already in this project. Remove it first.');
+  const typeId = await taskTypeId(project.id);
+
+  const past = PAST_WORK.map(([summary, late]) => ({ summary, dueDate: addDays(who.today, -late), done: true }));
+  for (const [n, d] of demoAgreements(who.today).entries()) {
+    // Past work belongs to the project, not to an agreement. The first one only remembers it, for "Remove".
+    const made = [...d.work, ...(n === 0 ? past : [])];
+    const all = await createIssues(project.id, typeId, made);
+    const ids = all.slice(0, d.work.length);
+    const at = new Date().toISOString();
+    const agreement: Agreement = {
+      id: crypto.randomUUID(), projectId: project.id, projectKey: project.key,
+      name: d.name, reference: d.reference, party: d.party, noticeTo: d.noticeTo ?? '', terms: d.terms,
+      issueIds: ids, demoIssueIds: all, shareInSearch: false, notify: true,
+      createdAt: at, updatedAt: at, history: [{ at, by: who.accountId, text: 'Loaded as demo data' }],
+    };
+    // The agreement is saved before anything else can fail, so "Remove demo" always finds its issues.
+    await putAgreement(agreement);
+    await putLinks(agreement, ids, []);
+    await Promise.all(made.map((w, i) => (w.done ? finishIssue(all[i]!) : undefined)));
+  }
+}
+
+/** Deletes only the agreements and issues the loader itself made. */
+export async function removeDemo(projectId: unknown): Promise<void> {
+  const id = await requireAdmin(projectId);
+  for (const g of (await listAgreements()).filter((x) => x.projectId === id && x.demoIssueIds)) {
+    await Promise.all(g.demoIssueIds!.map(deleteIssue));
+    await deleteAgreement(g);
+    await unpublish(g.id);
+  }
+}
