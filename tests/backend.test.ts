@@ -483,6 +483,16 @@ describe('the answer in Jira search', () => {
     await daily();
     expect(state.marks.get(issue.id)).toMatchObject({ status: 'ok' });
   });
+  it.each([false, true])('labels the samples as soon as they load (Jira search lagging: %s)', async (lagging) => {
+    state.searchFails = lagging;
+    await loadDemo('10000', me);
+    const of = (name: string) => [...state.marks.values()].filter((m) => m.agreement === name).map((m) => m.status);
+    expect(of('Helpdesk software')).toEqual(['likely-late', 'likely-late', 'likely-late']);
+    expect(of('Office cleaning')).toEqual(['start-now']);
+    expect(of('Design tool licences')).toEqual(['too-late']);
+    expect(of('Clinic website rebuild')).toEqual(['ok', 'ok']);
+    expect(of('Soil carbon research grant')).toEqual(['late', 'late']);
+  });
   it('never blocks a change when the label cannot be saved', async () => {
     state.propertyFails = true;
     const { issue } = await setup(contract, day(30));

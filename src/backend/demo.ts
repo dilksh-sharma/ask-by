@@ -1,9 +1,11 @@
-import { addDays, type Terms, type ISODate } from '../engine';
+import { addDays, assess, paceOf, type Terms, type ISODate } from '../engine';
 import type { Agreement } from '../shared';
 import { UserError, createIssues, deleteIssue, finishIssue, getProject, projectAccess, taskTypeId } from './jira';
 import { deleteAgreement, listAgreements, putAgreement, putLinks } from './store';
 import { unpublish } from './graph';
+import { markWork } from './marks';
 import type { Who } from './service';
+import { loadAgreements } from './views';
 
 // Made-up agreements with dates counted from today, so the demo tells the same
 // story whenever it is loaded.
@@ -77,6 +79,21 @@ export function demoAgreements(today: ISODate): DemoAgreement[] {
   ];
 }
 
+/** Labels the samples for Jira search straight away, instead of waiting for the daily check. */
+async function label(made: Agreement[], today: ISODate): Promise<void> {
+  // Jira search can take a moment to list new work, so fall back to the past work just created.
+  const known = paceOf(PAST_WORK.map(([summary, late]) => ({ key: '', summary, due: addDays(today, -late), finished: today })));
+  try {
+    const loaded = await loadAgreements(made, today, 'app');
+    await Promise.all(made.map((g) => {
+      const { items, hidden, assessment: a } = loaded.get(g.id)!;
+      return markWork(g, a.pace ? a : assess(g.terms, items, today, hidden, known));
+    }));
+  } catch (e) {
+    console.error('Could not label the sample work', e); // the samples are loaded, and the daily check tries again
+  }
+}
+
 async function requireAdmin(projectId: unknown): Promise<string> {
   if (typeof projectId !== 'string' || !/^\d+$/.test(projectId)) throw new UserError('Choose a Jira project.');
   if (!(await projectAccess(projectId)).admin) throw new UserError('Only a project admin can load or remove demo data.');
@@ -89,6 +106,7 @@ export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
   const typeId = await taskTypeId(project.id);
 
   const past = PAST_WORK.map(([summary, late]) => ({ summary, dueDate: addDays(who.today, -late), done: true }));
+  const loaded: Agreement[] = [];
   for (const [n, d] of demoAgreements(who.today).entries()) {
     // Past work belongs to the project, not to an agreement. The first one only remembers it, for "Remove".
     const made = [...d.work, ...(n === 0 ? past : [])];
@@ -105,7 +123,9 @@ export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
     await putAgreement(agreement);
     await putLinks(agreement, ids, []);
     await Promise.all(made.map((w, i) => (w.done ? finishIssue(all[i]!) : undefined)));
+    loaded.push(agreement);
   }
+  await label(loaded, who.today);
 }
 
 /** Deletes only the agreements and issues the loader itself made. */
