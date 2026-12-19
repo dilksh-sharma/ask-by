@@ -23,9 +23,11 @@ export interface Draft {
   body: string;
 }
 
-/** A sensible first proposal: the end of the month the work finishes in, within the route's cap. */
+/** A sensible first proposal: the end of the month the work will likely finish in, within the route's cap. */
 export function suggestedEnd(terms: Terms, a: Assessment): ISODate {
-  const needed = a.projectedFinish && a.projectedFinish > terms.endDate ? a.projectedFinish : addMonths(terms.endDate, 1);
+  // Going by past work when it ran late: asking for too little means asking twice.
+  const finish = a.likelyFinish ?? a.projectedFinish;
+  const needed = finish && finish > terms.endDate ? finish : addMonths(terms.endDate, 1);
   const { route } = pickRoute(terms, needed);
   const proposal = endOfMonth(needed);
   return route.maxMonths ? minDate(proposal, addMonths(terms.endDate, route.maxMonths)) : proposal;

@@ -245,7 +245,7 @@ export function Letter({ view, kind, onChange }: { view: AgreementView; kind: 'c
             <textarea id={f} rows={cancel ? 3 : 4} value={reason} onChange={(e) => setReason(e.target.value)} />
           )}</Field>
           {!cancel && (
-            <Field label={renews ? 'Keep it only until' : 'New end date'}>{(f) => (
+            <Field label={renews ? 'Keep it only until' : 'New end date'} hint={a.likelyFinish && a.likelyFinish > terms.endDate ? `Going by past work, it would finish about ${formatShort(a.likelyFinish)}.` : undefined}>{(f) => (
               <input id={f} type="date" value={newEndDate} min={addDays(terms.endDate, 1)} onChange={(e) => setEnd(e.target.value)} />
             )}</Field>
           )}

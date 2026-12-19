@@ -290,6 +290,11 @@ describe('how past work went', () => {
     expect(movesToFit(on('2027-02-02', tight))).toMatchObject([{ to: '2027-01-08' }]);
     expect(movesToFit(on('2027-01-08', tight))).toEqual([]);
   });
+  it('asks for enough time to cover the usual delay', () => {
+    const late = (pace?: typeof twelve) => suggestedEnd(terms(), assess(terms(), [item('1', '2027-04-25')], TODAY, 0, pace));
+    expect(late()).toBe('2027-04-30');
+    expect(late(twelve)).toBe('2027-05-31');
+  });
   it('adds the delay to the due date, not to today, for work that is already overdue', () => {
     expect(on('2026-12-10').likelyFinish).toBe('2026-12-22');
     expect(on('2026-11-01').likelyFinish).toBe(TODAY);
