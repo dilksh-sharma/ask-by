@@ -33,9 +33,9 @@ async function settle(agreement: Agreement, today: ISODate): Promise<AgreementVi
   return view;
 }
 
-const stamp = (g: Agreement, who: Who, text: string): Agreement => {
+const stamp = (g: Agreement, text: string): Agreement => {
   const at = new Date().toISOString();
-  return { ...g, updatedAt: at, history: [{ at, by: who.accountId, text }, ...g.history].slice(0, 50) };
+  return { ...g, updatedAt: at, history: [{ at, text }, ...g.history].slice(0, 50) };
 };
 
 const text = (v: unknown, label: string, max: number, required = false): string => {
@@ -114,7 +114,7 @@ export async function saveAgreement(input: AgreementInput, who: Who): Promise<Ag
     if (was.kind === terms.kind && was.request) terms.request = was.request;
     if (was.kind === terms.kind && !moved && was.keep) terms.keep = true;
     const { clause: _, ...rest } = agreement;
-    const next = stamp({ ...rest, ...fields, ...clause, terms }, who,
+    const next = stamp({ ...rest, ...fields, ...clause, terms },
       moved ? `Changed the date from ${formatShort(was.endDate)} to ${formatShort(terms.endDate)}` : 'Edited the agreement');
     await store.putAgreement(next);
     return settle(next, who.today);
@@ -126,7 +126,7 @@ export async function saveAgreement(input: AgreementInput, who: Who): Promise<Ag
   const now = new Date().toISOString();
   const agreement = stamp(
     { id: crypto.randomUUID(), projectId: project.id, projectKey: project.key, ...fields, ...clause, terms, issueIds: [], createdAt: now, updatedAt: now, history: [] },
-    who, 'Added the agreement',
+    'Added the agreement',
   );
   await store.putAgreement(agreement);
   return settle(agreement, who.today);
@@ -158,7 +158,7 @@ export async function linkIssues(id: unknown, refs: unknown, who: Who): Promise<
 
   const add = found.map((i) => i.id).filter((i) => !agreement.issueIds.includes(i));
   if (!add.length) return viewOf(agreement, who.today, canAdmin);
-  const next = stamp({ ...agreement, issueIds: [...agreement.issueIds, ...add] }, who, `Linked ${found.filter((i) => add.includes(i.id)).map((i) => i.key).join(', ')}`);
+  const next = stamp({ ...agreement, issueIds: [...agreement.issueIds, ...add] }, `Linked ${found.filter((i) => add.includes(i.id)).map((i) => i.key).join(', ')}`);
   await store.putLinks(next, add, []);
   return { ...(await settle(next, who.today)), canAdmin };
 }
@@ -167,7 +167,7 @@ export async function unlinkIssue(id: unknown, issueId: unknown, who: Who): Prom
   const { agreement, canAdmin } = await agreementFor(id, 'edit');
   if (typeof issueId !== 'string' || !agreement.issueIds.includes(issueId)) throw new UserError('That work item isn\'t linked to this agreement.');
   const [issue] = await getIssues([issueId], 'user');
-  const next = stamp({ ...agreement, issueIds: agreement.issueIds.filter((i) => i !== issueId) }, who, `Unlinked ${issue?.key ?? 'a work item'}`);
+  const next = stamp({ ...agreement, issueIds: agreement.issueIds.filter((i) => i !== issueId) }, `Unlinked ${issue?.key ?? 'a work item'}`);
   await store.putLinks(next, [], [issueId]);
   return { ...(await settle(next, who.today)), canAdmin };
 }
@@ -201,7 +201,7 @@ export async function moveDates(id: unknown, moves: unknown, who: Who): Promise<
     }
   }
   if (!moved.length) throw new UserError(`Jira did not allow a new due date on ${refused.join(', ')}. Check that you can edit it and that it has a Due date field.`);
-  const next = stamp(agreement, who, `Moved ${moved.join(', ')}`);
+  const next = stamp(agreement, `Moved ${moved.join(', ')}`);
   await store.putAgreement(next);
   const view = await settle(next, who.today);
   if (refused.length) throw new UserError(`Moved ${moved.join(', ')}. Jira did not allow a new due date on ${refused.join(', ')}. Reload to see the current dates.`);
@@ -212,11 +212,11 @@ export async function moveDates(id: unknown, moves: unknown, who: Who): Promise<
 export async function recordRequest(id: unknown, input: { kind?: unknown; newEndDate?: unknown; needsFunds?: unknown; changesScope?: unknown }, who: Who): Promise<AgreementView> {
   const { agreement } = await agreementFor(id, 'admin');
   const { keep: _, ...terms } = agreement.terms;
-  const sent = { sentOn: who.today, sentBy: who.accountId };
+  const sent = { sentOn: who.today };
   let next: Agreement;
   if (input.kind === 'cancel') {
     if (terms.kind !== 'renews') throw new UserError('Only an agreement that renews by itself can be cancelled this way.');
-    next = stamp({ ...agreement, terms: { ...terms, request: { kind: 'cancel', ...sent } } }, who, 'Sent notice to cancel');
+    next = stamp({ ...agreement, terms: { ...terms, request: { kind: 'cancel', ...sent } } }, 'Sent notice to cancel');
   } else if (input.kind === 'extend') {
     if (!isISODate(input.newEndDate) || input.newEndDate <= terms.endDate) throw new UserError('The new end date must be after the current one.');
     const { route } = pickRoute(terms, input.newEndDate, {
@@ -224,7 +224,7 @@ export async function recordRequest(id: unknown, input: { kind?: unknown; newEnd
     });
     next = stamp(
       { ...agreement, terms: { ...terms, request: { kind: 'extend', route: route.id, newEndDate: input.newEndDate, ...sent } } },
-      who, `Asked for ${terms.kind === 'renews' ? 'a shorter renewal' : 'more time'}, until ${formatShort(input.newEndDate)}`,
+      `Asked for ${terms.kind === 'renews' ? 'a shorter renewal' : 'more time'}, until ${formatShort(input.newEndDate)}`,
     );
   } else throw new UserError('Choose what you sent.');
   await store.putAgreement(next);
@@ -237,16 +237,16 @@ export async function resolveRequest(id: unknown, outcome: unknown, newEndDate: 
   const { request, ...terms } = agreement.terms;
   if (!request) throw new UserError('There is no open letter on this agreement.');
   let next: Agreement;
-  if (outcome === 'withdrawn') next = stamp({ ...agreement, terms }, who, 'Letter withdrawn');
+  if (outcome === 'withdrawn') next = stamp({ ...agreement, terms }, 'Letter withdrawn');
   else if (request.kind === 'cancel' && outcome === 'confirmed')
-    next = stamp({ ...agreement, terms: { ...terms, request: { ...request, confirmedOn: who.today } } }, who, 'The other side confirmed the cancellation');
-  else if (request.kind === 'extend' && outcome === 'declined') next = stamp({ ...agreement, terms }, who, 'More time was declined');
+    next = stamp({ ...agreement, terms: { ...terms, request: { ...request, confirmedOn: who.today } } }, 'The other side confirmed the cancellation');
+  else if (request.kind === 'extend' && outcome === 'declined') next = stamp({ ...agreement, terms }, 'More time was declined');
   else if (request.kind === 'extend' && outcome === 'approved') {
     const end = newEndDate === undefined ? request.newEndDate : newEndDate;
     if (!isISODate(end) || end <= terms.endDate) throw new UserError('The agreed end date must be after the current one.');
     next = stamp(
       { ...agreement, terms: { ...terms, endDate: end, oneTimeUsed: terms.oneTimeUsed || request.route === 'one-time' } },
-      who, `More time agreed. New end date ${formatShort(end)}`,
+      `More time agreed. New end date ${formatShort(end)}`,
     );
   } else throw new UserError('That answer does not fit the letter you sent.');
   await store.putAgreement(next);
@@ -261,13 +261,13 @@ export async function decide(id: unknown, decision: unknown, who: Who): Promise<
   let next: Agreement;
   if (decision === 'keep') {
     if (request) throw new UserError('Withdraw the letter before you choose to keep it.');
-    next = stamp({ ...agreement, terms: { ...terms, keep: true } }, who, 'Chose to keep it');
+    next = stamp({ ...agreement, terms: { ...terms, keep: true } }, 'Chose to keep it');
   } else if (decision === 'undo-keep') {
-    next = stamp({ ...agreement, terms: { ...terms, ...(request ? { request } : {}) } }, who, 'Reopened the decision');
+    next = stamp({ ...agreement, terms: { ...terms, ...(request ? { request } : {}) } }, 'Reopened the decision');
   } else if (decision === 'next-term') {
     if (who.today <= terms.endDate) throw new UserError('It has not reached its renewal date yet.');
     const end = nextTermEnd(terms, who.today);
-    next = stamp({ ...agreement, terms: { ...terms, endDate: end } }, who, `Started the next term, which renews on ${formatShort(end)}`);
+    next = stamp({ ...agreement, terms: { ...terms, endDate: end } }, `Started the next term, which renews on ${formatShort(end)}`);
   } else throw new UserError('Choose keep or cancel.');
   await store.putAgreement(next);
   return settle(next, who.today);

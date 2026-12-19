@@ -103,7 +103,7 @@ describe('status', () => {
     expect(ended.reasons[0]).toBe('LAB-1 is still open 5 days after the agreement ended.');
   });
   it('tracks a request until the work outgrows it', () => {
-    const request = { kind: 'extend' as const, route: 'one-time' as const, newEndDate: '2027-04-30', sentOn: TODAY, sentBy: 'u1' };
+    const request = { kind: 'extend' as const, route: 'one-time' as const, newEndDate: '2027-04-30', sentOn: TODAY };
     expect(assess(terms({ request }), [item('1', '2027-04-14')], TODAY).status).toBe('requested');
     const a = assess(terms({ request }), [item('1', '2027-05-03')], TODAY);
     expect(a.status).toBe('ask-now');
@@ -164,7 +164,7 @@ describe('an agreement that renews by itself', () => {
   const lease = (over: Partial<Terms> = {}): Terms => terms({
     kind: 'renews', ruleId: 'custom', notice: { count: 90, unit: 'days' }, renewMonths: 12, cost: { amount: 48000, currency: 'USD' }, ...over,
   });
-  const sent = { sentOn: TODAY, sentBy: 'u1' };
+  const sent = { sentOn: TODAY };
 
   it('compares work with the last day to cancel, not with the renewal date', () => {
     const a = assess(lease(), [item('1', '2027-01-23')], TODAY);
@@ -276,7 +276,7 @@ describe('how past work went', () => {
     expect(on('2027-02-02').reasons.join(' ')).toContain('so it could be 14 Feb 2027');
     expect(on('2027-01-08', twelve, renewal, '2026-12-30').status).toBe('decide');
     expect(on('2027-01-08', twelve, { ...renewal, keep: true }).status).toBe('kept');
-    expect(on('2027-01-08', twelve, { ...renewal, request: { kind: 'cancel', sentOn: TODAY, sentBy: 'me' } }).status).toBe('requested');
+    expect(on('2027-01-08', twelve, { ...renewal, request: { kind: 'cancel', sentOn: TODAY } }).status).toBe('requested');
     const ends = on('2027-03-25', twelve, terms());
     expect(ends).toMatchObject({ status: 'at-risk', likelyFinish: '2027-04-06' });
     expect(ends.headline).toContain('last day to ask for more time is Sunday 21 March 2027');

@@ -1,7 +1,7 @@
 // Shapes that cross between the backend and the UI.
 import type { Assessment, Kind, Money, Notice, Terms, WorkItem } from './engine';
 
-export interface HistoryEntry { at: string; by: string; text: string }
+export interface HistoryEntry { at: string; text: string }
 
 export interface Agreement {
   id: string;

@@ -99,7 +99,7 @@ export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
       id: crypto.randomUUID(), projectId: project.id, projectKey: project.key,
       name: d.name, reference: d.reference, party: d.party, noticeTo: d.noticeTo ?? '', terms: d.terms,
       issueIds: ids, demoIssueIds: all, shareInSearch: false, notify: true,
-      createdAt: at, updatedAt: at, history: [{ at, by: who.accountId, text: 'Loaded as demo data' }],
+      createdAt: at, updatedAt: at, history: [{ at, text: 'Loaded as demo data' }],
     };
     // The agreement is saved before anything else can fail, so "Remove demo" always finds its issues.
     await putAgreement(agreement);

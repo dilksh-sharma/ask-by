@@ -7,6 +7,7 @@ import { handler } from '../src/backend/resolver';
 import { checkAgreementAction, draftAction, listAgreementsAction, whatIfAction } from '../src/backend/rovo';
 import * as service from '../src/backend/service';
 import { addDays, assess, movesToFit, todayIn, withMoves } from '../src/engine';
+import { listAgreements } from '../src/backend/store';
 import type { AgreementInput } from '../src/shared';
 
 const today = todayIn('UTC');
@@ -445,5 +446,15 @@ describe('past work in Jira', () => {
     history(10, 12);
     expect(await checkAgreementAction({ agreement: 'River' })).toMatchObject({ status: 'at-risk', likelyFinishGoingByPastWork: day(77) });
     expect(await whatIfAction({ issueKey: issue.key, newDueDate: day(40) })).toMatchObject({ after: { status: 'on-track' } });
+  });
+});
+
+describe('personal data', () => {
+  it('never stores who made a change', async () => {
+    const who = { accountId: 'account-123', today };
+    await loadDemo('10000', who);
+    const g = (await service.ledger(who)).agreements.find((v) => v.assessment.kind === 'renews')!.agreement;
+    await service.recordRequest(g.id, { kind: 'cancel' }, who);
+    expect(JSON.stringify(await listAgreements())).not.toContain('account-123');
   });
 });

@@ -25,8 +25,8 @@ export interface ExtensionAnswers {
 
 /** A letter the person says they sent. */
 export type AgreementRequest =
-  | { kind: 'cancel'; sentOn: ISODate; sentBy: string; /** The other side confirmed it in writing. */ confirmedOn?: ISODate }
-  | { kind: 'extend'; route: RouteId; newEndDate: ISODate; sentOn: ISODate; sentBy: string };
+  | { kind: 'cancel'; sentOn: ISODate; /** The other side confirmed it in writing. */ confirmedOn?: ISODate }
+  | { kind: 'extend'; route: RouteId; newEndDate: ISODate; sentOn: ISODate };
 
 export interface Terms {
   kind: Kind;
