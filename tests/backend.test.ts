@@ -477,6 +477,12 @@ describe('the answer in Jira search', () => {
     await service.deleteAgreement(id);
     expect(state.marks.size).toBe(0);
   });
+  it('puts back a missing label in the daily check', async () => {
+    const { issue } = await setup(contract, day(30));
+    state.marks.clear();
+    await daily();
+    expect(state.marks.get(issue.id)).toMatchObject({ status: 'ok' });
+  });
   it('never blocks a change when the label cannot be saved', async () => {
     state.propertyFails = true;
     const { issue } = await setup(contract, day(30));

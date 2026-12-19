@@ -79,7 +79,9 @@ export async function daily(): Promise<void> {
   const loaded = await loadAgreements(agreements, today, 'app');
   for (const g of agreements) {
     try {
-      await tell(g, loaded.get(g.id)!);
+      const now = loaded.get(g.id)!;
+      // Labels are repeated daily, so one that could not be saved is put right.
+      if (!(await tell(g, now))) await markWork(g, now.assessment);
     } catch (e) {
       console.error(`Daily check failed for agreement ${g.id}`, e);
     }
