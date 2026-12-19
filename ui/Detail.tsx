@@ -162,7 +162,7 @@ export function Work({ view, canEdit, onChange }: { view: AgreementView; canEdit
   const has = (list: { id: string }[], id: string) => list.some((l) => l.id === id);
   const sorted = [...items].sort((x, y) => Number(x.done) - Number(y.done) || (y.dueDate ?? '9').localeCompare(x.dueDate ?? '9'));
   const result = (i: (typeof items)[number]) =>
-    i.done ? 'Finished' : has(a.late, i.id) ? (a.limit === a.askBy ? 'After the last day to cancel' : `After it ${a.kind === 'renews' ? 'stops' : 'ends'}`) : has(a.overdue, i.id) ? 'Past its date' : has(a.undated, i.id) ? 'No date' : 'Fits';
+    i.done ? 'Finished' : has(a.late, i.id) ? (a.limit === a.askBy ? 'After the last day to cancel' : `After it ${a.kind === 'renews' ? 'stops' : 'ends'}`) : has(a.overdue, i.id) ? 'Past its date' : has(a.undated, i.id) ? 'No date' : a.status === 'at-risk' && has(a.toMove, i.id) ? 'Likely late' : 'Fits';
 
   return (
     <section>
