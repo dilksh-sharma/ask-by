@@ -83,4 +83,5 @@ export async function daily(): Promise<void> {
     }
   }
   await publishAll(today);
+  console.log(`Daily check done: ${agreements.length} agreements`);
 }
