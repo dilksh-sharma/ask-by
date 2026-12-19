@@ -26,3 +26,25 @@ export function paceOf(past: PastItem[]): Pace | undefined {
   const typicalDays = days.length % 2 ? days[mid]! : days[mid - 1]!;
   return { count: past.length, lateCount: days.filter((d) => d > 0).length, typicalDays, items: past };
 }
+
+/** How many finished items would have made it with this many days to spare. A count, not a promise. */
+export const madeItWith = (pace: Pace, spareDays: number): number => pace.items.filter((p) => daysLate(p) <= spareDays).length;
+
+export interface TrackRecord { planOff: number; estimateOff: number }
+
+/**
+ * Tests the estimate on the team's own finished work. Each item is estimated from the others only,
+ * never from itself, then compared with the day it really finished. Average days off, either way.
+ */
+export function trackRecord(pace: Pace): TrackRecord | undefined {
+  const days = pace.items.map(daysLate);
+  const off = days.map((d, i) => {
+    const rest = days.filter((_, j) => j !== i).sort((a, b) => a - b);
+    const typical = rest[Math.floor((rest.length - 1) / 2)]!;
+    return Math.abs(d - Math.max(0, typical));
+  });
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const planOff = Math.round(mean(days.map(Math.abs)));
+  const estimateOff = Math.round(mean(off));
+  return planOff > estimateOff ? { planOff, estimateOff } : undefined;
+}

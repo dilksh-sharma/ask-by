@@ -1,4 +1,4 @@
-import { CUSTOM_RULE, draftProblems, formatShort, isISODate, movesToFit, byUrgency, renewalText, suggestedEnd, todayIn, whatIf, writeDraft, type Assessment, type DraftInput } from '../engine';
+import { CUSTOM_RULE, draftProblems, formatShort, isISODate, movesToFit, byUrgency, renewalText, suggestedEnd, todayIn, trackRecord, whatIf, writeDraft, type Assessment, type DraftInput } from '../engine';
 import type { AgreementView } from '../shared';
 import { UserError, getIssues } from './jira';
 import { agreementOfIssue, ledger, type Who } from './service';
@@ -8,6 +8,11 @@ import { agreementOfIssue, ledger, type Who } from './service';
 
 interface RovoPayload { [k: string]: unknown; context?: { jira?: { issueKey?: string } } }
 interface RovoContext { principal?: { accountId?: string }; accountId?: string }
+
+const checked = ({ pace }: Assessment) => {
+  const r = pace && trackRecord(pace);
+  return r ? { howGoodTheEstimateIs: `Tested on this project's own finished work: due dates were off by ${r.planOff} days on average, this estimate by ${r.estimateOff}` } : {};
+};
 
 const who = (c?: RovoContext): Who => ({ accountId: c?.principal?.accountId ?? c?.accountId ?? 'unknown', today: todayIn('UTC') });
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -24,7 +29,7 @@ const answer = (a: Assessment) => ({
   daysLeft: a.daysToAskBy,
   ...(a.startBy ? { startWorkBy: a.startBy } : {}),
   ...(a.projectedFinish ? { workFinishes: a.projectedFinish, workMustFinishBy: a.limit, daysTooLate: Math.max(0, a.daysOver ?? 0) } : {}),
-  ...(a.likelyFinish ? { likelyFinishGoingByPastWork: a.likelyFinish, pastWork: `${a.pace!.lateCount} of the last ${a.pace!.count} finished items in this project were late, usually by ${a.pace!.typicalDays} days` } : {}),
+  ...(a.likelyFinish ? { likelyFinishGoingByPastWork: a.likelyFinish, pastWork: `${a.pace!.lateCount} of the last ${a.pace!.count} finished items in this project were late, usually by ${a.pace!.typicalDays} days`, ...checked(a) } : {}),
   ...(movesToFit(a).length ? { toFinishInTime: movesToFit(a).map((m) => ({ workItem: m.key, summary: m.summary, dueNow: m.from, mustFinishBy: m.to })) } : {}),
   why: a.reasons,
   rule: `Notice is due ${a.route.noticeText} before${a.route.source ? ` (${a.route.source.cite})` : ', from the contract'}`,

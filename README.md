@@ -7,7 +7,7 @@ A software contract renews on 10 April. The notice period is 90 days, so the las
 Trackers remind you of the date. Ask By reads the Jira work that has to be finished first, compares it with how late your past work really finished, and tells you whether you will make it.
 
 > **Your plan says you'll make it, but your past work says you won't. The last day to cancel is Sunday 10 January 2027.**
-> The plan finishes on 8 Jan 2027, 2 days before the last day to cancel. Past work in this project usually finished 12 days late (9 of the last 11 items were late). That would make it 20 Jan 2027, 10 days too late.
+> The plan finishes on 8 Jan 2027, 2 days before the last day to cancel. Only 2 of the last 11 finished items would have made it with that much room. Past work in this project usually finished 12 days late (9 of the last 11 items were late). That would make it 20 Jan 2027, 10 days too late.
 > If nobody gives notice, it renews on 10 Apr 2027 for another 12 months ($48,000).
 
 ## Who it helps
@@ -20,6 +20,8 @@ Trackers remind you of the date. Ask By reads the Jira work that has to be finis
 ## What it does
 
 - **Checks the plan against your history.** Jira knows when each finished item was due and when it was really done. Ask By takes the middle value of the last 50 and warns you while the plan still looks fine. Every item behind the number is listed. With fewer than 8, it says nothing.
+- **Shows its track record.** Ask By tests the estimate on your own finished work, predicting each item from the others only. In the sample, due dates were off by 11 days on average and the estimate by 4. It shows this only when the estimate does better.
+- **Works in Jira search.** Linked work items carry the answer, so filters, boards, dashboards and automation can use it: `askByStatus = "likely-late" AND statusCategory != Done`, or `askByLastDay <= 14d`. Values are `late`, `likely-late`, `too-late`, `start-now`, `decide` and `ok`.
 - **Reads the contract.** Paste the text and it fills in the renewal date, notice period, length, cost and address, each with the sentence it came from. Anything that could be read two ways is left for you. This happens in your browser with fixed patterns, not AI, and works on English text.
 - **The day to start.** Say how long switching would take, and it counts back from the last day to cancel. Once the work has dates in Jira, those dates take over.
 - **One board.** Solid bar: time left to speak up. Hatching: it still runs, but it is too late. Red line: work that finishes too late. At the top: how much money renews by itself if nobody speaks.

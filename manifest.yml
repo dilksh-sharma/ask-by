@@ -42,6 +42,21 @@ modules:
       resolver:
         function: resolver
 
+  jira:entityProperty:
+    - key: ask-by-property
+      entityType: issue
+      propertyKey: ask-by
+      values:
+        - path: status
+          type: string
+          searchAlias: askByStatus
+        - path: lastDay
+          type: date
+          searchAlias: askByLastDay
+        - path: agreement
+          type: string
+          searchAlias: askByAgreement
+
   trigger:
     - key: issue-updated
       function: on-issue-updated

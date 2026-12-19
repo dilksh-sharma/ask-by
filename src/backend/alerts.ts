@@ -4,6 +4,7 @@ import { addComment, getIssues } from './jira';
 import { agreementOfIssue } from './service';
 import { getAlert, listAgreements, putAlert } from './store';
 import { publish, publishAll } from './graph';
+import { markWork } from './marks';
 import { loadAgreement, loadAgreements, type Loaded } from './views';
 
 /** Remind again when this many days are left. */
@@ -46,6 +47,7 @@ async function tell(g: Agreement, { assessment: a, items }: Loaded): Promise<boo
   await putAlert(g.id, state);
   // With no dated work open, say it on the linked item people are most likely to be watching.
   const where = a.driver ?? items.find((i) => !i.done) ?? items[0];
+  await markWork(g, a);
   if (speak && g.notify && where) await addComment(where.id, alertText(g, a));
   return true;
 }

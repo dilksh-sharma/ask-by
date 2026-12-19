@@ -17,11 +17,14 @@ export const state = {
   nextId: 100,
   dueDateOnScreen: true,
   searchFails: false,
+  propertyFails: false,
+  /** The searchable property on each issue. */
+  marks: new Map<string, { status: string; lastDay: string; agreement: string }>(),
 };
 
 export function reset() {
   state.issues.clear(); state.store.clear(); state.published.clear(); state.comments.length = 0;
-  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false;
+  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.propertyFails = false; state.marks.clear();
   for (const k of ['browse', 'edit', 'admin'] as const) state.access[k] = new Set(['10000', '10001']);
 }
 
@@ -87,9 +90,16 @@ function jira(as: 'user' | 'app', path: string, init: { method?: string; body?: 
     return reply(201, { issues: body.issueUpdates.map((u: { fields: { project: { id: string }; summary: string; duedate?: string } }) =>
       ({ id: addIssue({ projectId: u.fields.project.id, summary: u.fields.summary, ...(u.fields.duedate ? { dueDate: u.fields.duedate } : {}) }).id })) });
   }
-  const m = /^issue\/(\d+)(?:\/(\w+))?$/.exec(p);
+  const m = /^issue\/(\d+)(?:\/(\w+)(?:\/[\w-]+)?)?$/.exec(p);
   const issue = m && state.issues.get(m[1]!);
   if (m && !issue) return reply(404, {});
+  if (issue && p.endsWith('/properties/ask-by')) {
+    if (as !== 'app') return reply(403, {});
+    if (state.propertyFails) return reply(500, {});
+    if (init.method === 'DELETE') return state.marks.delete(issue.id) ? reply(204) : reply(404, {});
+    state.marks.set(issue.id, body);
+    return reply(200);
+  }
   if (issue && m[2] === 'comment') {
     state.comments.push({ issueId: issue.id, text: body.body.content.map((c: { content: { text: string }[] }) => c.content[0]!.text).join('\n') });
     return reply(201, {});

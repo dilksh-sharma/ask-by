@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  CUSTOM_RULE, addDays, daysLate, daysSooner, draftProblems, formatLong, formatShort, isISODate, movesToFit, pickRoute, plural, renewalText, ruleFor, suggestedEnd, whatIf, withMoves, writeDraft,
+  CUSTOM_RULE, addDays, daysLate, daysSooner, draftProblems, formatLong, formatShort, isISODate, movesToFit, pickRoute, plural, renewalText, ruleFor, suggestedEnd, trackRecord, whatIf, withMoves, writeDraft,
   type Assessment, type ISODate, type Status,
 } from '../src/engine';
 import type { AgreementView, Decision, Outcome } from '../src/shared';
@@ -77,11 +77,13 @@ export function PastWork({ a }: { a: Assessment }) {
   const { pace } = a;
   if (!pace || !a.projectedFinish) return null;
   const { count, lateCount, typicalDays: n, items } = pace;
+  const record = n > 0 ? trackRecord(pace) : undefined;
   const result = (d: number) => (d > 0 ? `${plural(d, 'day')} late` : d < 0 ? `${plural(-d, 'day')} early` : 'On time');
   return (
     <details className="past">
       <summary>How past work went: {n > 0 ? `usually ${plural(n, 'day')} late` : 'usually on time'}</summary>
       <p className="hint">{lateCount} of the last {count} finished work items in this project were late. The middle one sets the number, so one very late item can't change it. It is about the project, not any person.</p>
+      {record && <p><b>Does this work? Tested on your own finished work:</b> due dates were off by {plural(record.planOff, 'day')} on average. Ask By's estimate was off by {record.estimateOff}, using only the other items each time.</p>}
       <div className="scroll">
         <table>
           <thead><tr><th>Finished work</th><th>Due</th><th>Finished</th><th>Result</th></tr></thead>

@@ -1,6 +1,6 @@
 import { addDays, addMonths, daysBetween, formatLong, formatMoney, formatShort, lastWeekdayOnOrBefore, maxDate, plural, type ISODate } from './dates';
 import { ruleFor, type Route } from './rules';
-import type { Pace } from './pace';
+import { madeItWith, type Pace } from './pace';
 import type { Assessment, ExtensionAnswers, Kind, Status, Terms, WorkItem } from './types';
 
 /** Inside this window people are told to act or check, even when the work fits. */
@@ -136,7 +136,8 @@ export function assess(terms: Terms, items: WorkItem[], today: ISODate, hiddenCo
     const usual = `Past work in this project usually finished ${plural(delay, 'day')} late (${pace.lateCount} of the last ${pace.count} items were late)`;
     if (slips) {
       const spare = daysBetween(finish, limit);
-      reasons.push(`The plan finishes on ${formatShort(finish)}, ${spare ? `${plural(spare, 'day')} before ${goal}` : `on the day ${goal === 'the last day to cancel' ? 'you must decide' : goal}`}.`);
+      const made = madeItWith(pace, spare);
+      reasons.push(`The plan finishes on ${formatShort(finish)}, ${spare ? `${plural(spare, 'day')} before ${goal}` : `on the day ${goal === 'the last day to cancel' ? 'you must decide' : goal}`}. ${made ? `Only ${made}` : 'None'} of the last ${pace.count} finished items would have made it with that much room.`);
       reasons.push(`${usual}. That would make it ${formatShort(likelyFinish)}, ${plural(likelyOver, 'day')} too late.`);
     } else reasons.push(overruns ? `${usual}, so it could be ${formatShort(likelyFinish)}.` : `${usual}. Even then, this would finish in time.`);
   }

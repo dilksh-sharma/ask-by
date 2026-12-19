@@ -3,6 +3,7 @@ import type { Agreement, AgreementInput, AgreementView, Ledger, Panel } from '..
 import { UserError, adminProjects, getIssues, getProject, projectAccess, projectsWith, setDueDate } from './jira';
 import * as store from './store';
 import { publish, unpublish } from './graph';
+import { markWork, unmarkWork } from './marks';
 import { loadAgreement, loadAgreements } from './views';
 
 export interface Who { accountId: string; today: ISODate }
@@ -29,7 +30,7 @@ async function viewOf(agreement: Agreement, today: ISODate, canAdmin: boolean): 
 async function settle(agreement: Agreement, today: ISODate): Promise<AgreementView> {
   const [view, asApp] = await Promise.all([viewOf(agreement, today, true), loadAgreement(agreement, today, 'app')]);
   await store.putAlert(agreement.id, { status: asApp.assessment.status, askBy: asApp.assessment.askBy });
-  await publish(agreement, asApp.assessment);
+  await Promise.all([publish(agreement, asApp.assessment), markWork(agreement, asApp.assessment)]);
   return view;
 }
 
@@ -135,7 +136,7 @@ export async function saveAgreement(input: AgreementInput, who: Who): Promise<Ag
 export async function deleteAgreement(id: unknown): Promise<void> {
   const { agreement } = await agreementFor(id, 'admin');
   await store.deleteAgreement(agreement);
-  await unpublish(agreement.id);
+  await Promise.all([unpublish(agreement.id), unmarkWork(agreement.issueIds)]);
 }
 
 /** Links issues by key or id. Says exactly which ones could not be linked and why. */
@@ -169,6 +170,7 @@ export async function unlinkIssue(id: unknown, issueId: unknown, who: Who): Prom
   const [issue] = await getIssues([issueId], 'user');
   const next = stamp({ ...agreement, issueIds: agreement.issueIds.filter((i) => i !== issueId) }, `Unlinked ${issue?.key ?? 'a work item'}`);
   await store.putLinks(next, [], [issueId]);
+  await unmarkWork([issueId]);
   return { ...(await settle(next, who.today)), canAdmin };
 }
 

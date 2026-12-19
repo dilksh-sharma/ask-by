@@ -458,3 +458,30 @@ describe('personal data', () => {
     expect(JSON.stringify(await listAgreements())).not.toContain('account-123');
   });
 });
+
+describe('the answer in Jira search', () => {
+  const contract = { kind: 'renews' as const, ruleId: 'custom', notice: { count: 30, unit: 'days' as const }, renewMonths: 12 };
+  it('labels linked work, keeps it current, and never includes the cost', async () => {
+    const { id, issue } = await setup({ ...contract, cost: { amount: 48000, currency: 'USD' } }, day(30));
+    expect(state.marks.get(issue.id)).toEqual({ status: 'ok', lastDay: day(70), agreement: 'River sensors' });
+    issue.dueDate = day(90);
+    await changed(issue.id);
+    expect(state.marks.get(issue.id)).toMatchObject({ status: 'late' });
+    const v = await service.unlinkIssue(id, issue.id, me);
+    expect(v.items).toEqual([]);
+    expect(state.marks.size).toBe(0);
+  });
+  it('clears the label when the agreement is deleted', async () => {
+    const { id } = await setup(contract, day(30));
+    expect(state.marks.size).toBe(1);
+    await service.deleteAgreement(id);
+    expect(state.marks.size).toBe(0);
+  });
+  it('never blocks a change when the label cannot be saved', async () => {
+    state.propertyFails = true;
+    const { issue } = await setup(contract, day(30));
+    issue.dueDate = day(90);
+    await changed(issue.id);
+    expect(state.comments).toHaveLength(1);
+  });
+});

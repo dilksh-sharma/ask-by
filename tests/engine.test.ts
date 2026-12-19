@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays, addMonths, assess, daysBetween, draftProblems, endOfMonth, isISODate, lastWeekdayOnOrBefore,
-  movesToFit, nextTermEnd, paceOf, pickRoute, suggestedEnd, todayIn, whatIf, withMoves, writeDraft, type DraftInput, type Terms, type WorkItem,
+  madeItWith, movesToFit, nextTermEnd, paceOf, pickRoute, suggestedEnd, todayIn, trackRecord, whatIf, withMoves, writeDraft, type DraftInput, type Terms, type WorkItem,
 } from '../src/engine';
 
 const terms = (over: Partial<Terms> = {}): Terms => ({
@@ -255,10 +255,10 @@ describe('how past work went', () => {
     expect(a).toMatchObject({ status: 'at-risk', projectedFinish: '2027-01-08', likelyFinish: '2027-01-20', daysOver: -2 });
     expect(a.headline).toContain("past work says you won't");
     expect(a.reasons.slice(0, 2)).toEqual([
-      'The plan finishes on 8 Jan 2027, 2 days before the last day to cancel.',
+      'The plan finishes on 8 Jan 2027, 2 days before the last day to cancel. Only 2 of the last 11 finished items would have made it with that much room.',
       'Past work in this project usually finished 12 days late (9 of the last 11 items were late). That would make it 20 Jan 2027, 10 days too late.',
     ]);
-    expect(on('2027-01-10').reasons[0]).toBe('The plan finishes on 10 Jan 2027, on the day you must decide.');
+    expect(on('2027-01-10').reasons[0]).toBe('The plan finishes on 10 Jan 2027, on the day you must decide. Only 2 of the last 11 finished items would have made it with that much room.');
   });
   it('changes nothing for a team that is on time, early, or leaves enough room', () => {
     const plain = assess(renewal, [item('1', '2027-01-08')], TODAY);
@@ -270,6 +270,18 @@ describe('how past work went', () => {
     expect(on('2026-12-29').status).toBe('on-track');
     expect(on('2026-12-29').reasons[0]).toContain('Even then, this would finish in time.');
     expect(on('2026-12-30').status).toBe('at-risk');
+  });
+  it('tests the estimate on finished work, never using an item to predict itself', () => {
+    // Due dates: 119 days off over 11 items. Estimate: 6+4+3+2+1+0+0+1+12+14+6 = 49.
+    expect(trackRecord(twelve)).toEqual({ planOff: 11, estimateOff: 4 });
+    expect(trackRecord(paceOf(past(5, 5, 5, 5, 5, 5, 5, 5))!)).toEqual({ planOff: 5, estimateOff: 0 });
+    // Says nothing when the estimate is no better than the due dates.
+    expect(trackRecord(paceOf(past(0, 0, 0, 0, 0, 0, 0, 0))!)).toBeUndefined();
+    expect(trackRecord(paceOf(past(-9, -9, -9, -9, -9, -9, -9, -9))!)).toBeUndefined();
+  });
+  it('counts how many past items would have made it', () => {
+    expect([-3, 0, 2, 6, 12, 18].map((n) => madeItWith(twelve, n))).toEqual([0, 2, 2, 3, 6, 11]);
+    expect(on('2027-01-10', paceOf(past(9, 9, 9, 9, 9, 9, 9, 9))).reasons[0]).toContain('None of the last 8 finished items');
   });
   it('never softens a worse answer, and works for agreements that end', () => {
     expect(on('2027-02-02').status).toBe('ask-now');

@@ -1,3 +1,4 @@
+import { router } from '@forge/bridge';
 import { useCallback, useEffect, useState } from 'react';
 import { byUrgency, formatLong, formatMoney, formatShort, plural } from '../src/engine';
 import type { AgreementView, Ledger } from '../src/shared';
@@ -36,6 +37,8 @@ const askedFor = ({ agreement: { terms: { request } } }: AgreementView) => (requ
 
 const daysText = ({ assessment: a }: AgreementView) =>
   a.daysToAskBy > 0 ? `${plural(a.daysToAskBy, 'day')} left` : a.daysToAskBy === 0 ? 'Today' : `${plural(-a.daysToAskBy, 'day')} ago`;
+
+const NEEDS_WORK = 'askByStatus in ("late", "likely-late", "too-late", "start-now", "decide") AND statusCategory != Done ORDER BY duedate';
 
 function DemoLoader({ ledger, onDone }: { ledger: Ledger; onDone: () => Promise<void> }) {
   const [projectId, setProject] = useState((ledger.projects.find((p) => p.type === 'business') ?? ledger.projects.find((p) => p.type === 'software') ?? ledger.projects[0])?.id ?? '');
@@ -138,15 +141,17 @@ export function Page() {
       )}
       <ErrorNote>{load.error}</ErrorNote>
 
-      {demoProjects.length > 0 && (
+      {first && (
         <footer>
+          <button type="button" className="subtle" onClick={() => void router.open(`/issues/?jql=${encodeURIComponent(NEEDS_WORK)}`)}>Show the work that needs action in Jira</button>
+          {demoProjects.length > 0 && <>
           <ConfirmButton label="Remove sample agreements" confirm="Delete sample agreements and their work items" busy={demo.busy}
             onConfirm={() => demo.run(async () => {
               for (const p of demoProjects) await api.removeDemo(p);
               setOpenId(undefined);
               await refresh();
             })} />
-          <ErrorNote>{demo.error}</ErrorNote>
+          <ErrorNote>{demo.error}</ErrorNote></>}
         </footer>
       )}
     </main>

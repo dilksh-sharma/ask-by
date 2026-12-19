@@ -47,7 +47,7 @@ a { color: var(--link); }
 .lede { margin-top: 4px; font-size: 16px; max-width: 68ch; }
 header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 24px; }
 header > button { flex: none; }
-footer { margin-top: 16px; }
+footer { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; }
 footer > .subtle, .panel > .subtle { margin-left: -12px; } /* lines the words up with the text above */
 
 button, input, select, textarea { font: inherit; color: inherit; }

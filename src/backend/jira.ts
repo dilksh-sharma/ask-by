@@ -21,7 +21,8 @@ async function call<T>(as: As, path: Route, body?: unknown, method = body === un
     const text = await res.text();
     throw Object.assign(new Error(`Jira ${method} ${path.value.split('?')[0]} returned ${res.status}: ${text.slice(0, 400)}`), { status: res.status, body: text });
   }
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  const text = await res.text(); // setting a property answers with an empty body
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 const chunk = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -140,6 +141,19 @@ export async function addComment(issueId: string, paragraphs: string[]): Promise
   await call('app', route`/rest/api/3/issue/${issueId}/comment`, {
     body: { type: 'doc', version: 1, content: paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) },
   });
+}
+
+// Jira indexes this property, so it can be searched. See jira:entityProperty in manifest.yml.
+export async function setProperty(issueId: string, value: unknown): Promise<void> {
+  await call('app', route`/rest/api/3/issue/${issueId}/properties/ask-by`, value, 'PUT');
+}
+
+export async function clearProperty(issueId: string): Promise<void> {
+  try {
+    await call('app', route`/rest/api/3/issue/${issueId}/properties/ask-by`, undefined, 'DELETE');
+  } catch (e) {
+    if ((e as { status?: number }).status !== 404) throw e;
+  }
 }
 
 export const siteUrl = async (): Promise<string> =>
