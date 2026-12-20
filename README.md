@@ -33,6 +33,21 @@ Trackers remind you of the date. Ask By reads the Jira work that has to be finis
 - **Rovo agent and MCP server** with four read-only actions: list agreements, check one, try a date, draft a letter.
 - **Teamwork Graph connector**, so people can find shared agreements in Rovo and Search.
 
+## Does it hold up on real work?
+
+We tested it on 3,213 finished work items from 28 projects on three public Jira sites (Atlassian, MongoDB and MariaDB). Each item was checked using only work finished before it.
+
+| With 2 days to spare, Ask By would have said | What really happened | Items |
+|---|---|---|
+| 29% make it | 37% did | 201 |
+| 67% make it | 70% did | 1,022 |
+| 82% make it | 80% did | 1,498 |
+| 94% make it | 87% did | 492 |
+
+- When a project's history ran late, the next item was late **66%** of the time. Otherwise it was **24%**.
+- **What it can't do:** it did not predict the exact finish day better than the due date did. So treat the likely finish as a warning, not a promise.
+- These are public software trackers, not business teams, and most of the late-running history comes from a few projects. The script is in `research/backtest.py`.
+
 ## Try it in 5 minutes
 
 You need a Jira site where you administer a project that has the **Due date** field. Rovo is only needed for step 6.

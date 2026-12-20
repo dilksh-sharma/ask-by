@@ -2,3 +2,5 @@ node_modules/
 static/
 *.log
 .env*
+
+research/*.json
