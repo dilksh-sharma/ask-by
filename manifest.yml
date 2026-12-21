@@ -78,6 +78,11 @@ modules:
       datasource:
         onConnectionChange:
           function: on-connection-change
+      # Shared agreements are readable by everyone on the site, and are updated and removed one at a time.
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: mirror
+        supportsIncrementalSync: true
 
   rovo:agent:
     - key: ask-by-agent
