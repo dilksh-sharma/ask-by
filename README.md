@@ -105,7 +105,7 @@ forge deploy
 forge install
 ```
 
-Then open **Apps > Ask By** and choose **Load sample agreements**. To turn on search, an admin connects **Ask By agreements** under **Apps > Connected apps**, and you tick the sharing box on an agreement.
+Then open **Apps > Ask By** and choose **Load sample agreements**. To turn on search, an admin opens admin.atlassian.com, goes to **Connectors > All connectors**, and connects **Ask By agreements**, and you tick the sharing box on an agreement.
 
 To use Ask By's tools from another AI app over MCP, an admin has to switch them on, because Atlassian keeps them off by default. In admin.atlassian.com, open **Apps > Sites**, your site, **Connected apps > Ask By > Details**, scroll down to **Tools**, and enable **Expose tools to MCP-compatible apps**. Then connect to `https://mcp.atlassian.com/forge/5820f984-4d46-451d-9d66-0410a280cba7`. The Ask By agent in Rovo doesn't need this.
 
