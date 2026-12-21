@@ -178,7 +178,7 @@ td.end { text-align: right; padding-right: 0; }
 .fits { color: var(--good); font-weight: 500; }
 .fit { display: grid; gap: 8px; }
 .fit .buttons { padding-top: 0; }
-.fit td .hint { display: block; margin-top: 4px; }
+.fit td .hint, .past td .hint { display: block; margin-top: 4px; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-bottom: 12px; }
 .facts dt { font-size: 13px; color: var(--soft); }
 details > summary { cursor: pointer; font-weight: 500; margin-bottom: 8px; }

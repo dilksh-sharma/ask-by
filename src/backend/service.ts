@@ -67,7 +67,7 @@ export async function ledger(who: Who): Promise<Ledger> {
 
 const CURRENCY = /^[A-Z]{3}$/;
 
-function readTerms(input: AgreementInput): Terms {
+export function readTerms(input: AgreementInput): Terms {
   const renews = input.kind === 'renews';
   if (!renews && input.kind !== 'ends') throw new UserError('Choose whether it renews by itself or ends.');
   if (!isISODate(input.endDate)) throw new UserError(renews ? 'Enter the date it renews.' : 'Enter the date it ends.');

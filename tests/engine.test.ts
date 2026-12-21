@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays, addMonths, assess, daysBetween, draftProblems, endOfMonth, isISODate, lastWeekdayOnOrBefore,
-  madeItWith, movesToFit, nextTermEnd, paceOf, pickRoute, suggestedEnd, todayIn, trackRecord, whatIf, withMoves, writeDraft, type DraftInput, type Terms, type WorkItem,
+  madeItWith, movesToFit, nextTermEnd, paceOf, pickRoute, roomFor, suggestedEnd, todayIn, trackRecord, whatIf, withMoves, writeDraft, type DraftInput, type Terms, type WorkItem,
 } from '../src/engine';
 
 const terms = (over: Partial<Terms> = {}): Terms => ({
@@ -279,6 +279,26 @@ describe('how past work went', () => {
     expect(trackRecord(paceOf(past(0, 0, 0, 0, 0, 0, 0, 0))!)).toBeUndefined();
     expect(trackRecord(paceOf(past(-9, -9, -9, -9, -9, -9, -9, -9))!)).toBeUndefined();
   });
+  it('judges work by its first date and says when Jira hides the delay', () => {
+    const moved = past(12, 12, 12, 12, 12, 0, 0, 0).map((p, i) => (i < 3 ? { ...p, movedTo: p.finished } : p));
+    expect(paceOf(moved)).toMatchObject({ typicalDays: 12, lateCount: 5, hiddenLate: 3 });
+    expect(on('2027-01-10', paceOf(moved)).reasons.join(' ')).toContain('5 of the last 8 items were late, and 3 of those look on time in Jira because the due date was moved');
+    // Pushed back, and late even then: no secret.
+    expect(paceOf(moved.map((p) => ('movedTo' in p ? { ...p, movedTo: addDays(p.finished, -1) } : p)))!.hiddenLate).toBe(0);
+    expect(on('2027-01-10').reasons.join(' ')).not.toContain('look on time');
+  });
+  it('gives the odds when the plan fits but is a gamble', () => {
+    const mixed = paceOf(past(0, 0, 0, 0, 0, 30, 30, 30))!;
+    const a = on('2027-01-10', mixed);
+    expect(a.status).toBe('on-track');
+    expect(a.odds).toEqual({ made: 5, of: 8 });
+    expect(a.reasons).toContain('Only 5 of the last 8 finished items would have made it with this much room.');
+    // Good odds are kept for whoever asks, not added to the page.
+    const safe = on('2027-01-10', paceOf(past(0, 0, 0, 0, 0, 0, 0, 30)));
+    expect(safe.odds).toEqual({ made: 7, of: 8 });
+    expect(safe.reasons.join(' ')).not.toContain('made it');
+    expect(on('2027-06-30', mixed).odds).toBeUndefined();
+  });
   it('counts how many past items would have made it', () => {
     expect([-3, 0, 2, 6, 12, 18].map((n) => madeItWith(twelve, n))).toEqual([0, 2, 2, 3, 6, 11]);
     expect(on('2027-01-10', paceOf(past(9, 9, 9, 9, 9, 9, 9, 9))).reasons[0]).toContain('None of the last 8 finished items');
@@ -294,9 +314,18 @@ describe('how past work went', () => {
     expect(ends.headline).toContain('last day to ask for more time is Sunday 21 March 2027');
     expect(assess(renewal, [], TODAY, 0, twelve).status).toBe('no-work');
   });
+  it('leaves enough room for three in four past items, or for the usual delay when that is all there is', () => {
+    expect(roomFor(twelve)).toBe(15); // 9 of 11
+    expect(roomFor(paceOf(past(-3, -3, -3, -3, -3, -3, -3, 9))!)).toBe(0);
+    const fixed = (t: string) => { const a = on('2027-01-08', twelve, renewal, t); return withMoves(renewal, [item('1', '2027-01-08')], t, movesToFit(a), 0, twelve); };
+    expect(fixed(TODAY).odds).toEqual({ made: 10, of: 11 }); // moved back to a Friday, so one day more
+    // Usually 20 days late, and 40 days of room is needed for good odds. With 30 days left, cover the 20.
+    const slow = paceOf(past(20, 20, 20, 20, 20, 40, 40, 40))!;
+    expect(on('2027-01-08', slow, renewal, '2026-12-11')).toMatchObject({ status: 'at-risk', aimFor: '2026-12-21' });
+  });
   it('aims for a weekday with room for the delay, and for the last day itself when there is no room', () => {
     const a = on('2027-01-08');
-    expect(movesToFit(a)).toMatchObject([{ key: 'LAB-1', from: '2027-01-08', to: '2026-12-29' }]);
+    expect(movesToFit(a)).toMatchObject([{ key: 'LAB-1', from: '2027-01-08', to: '2026-12-25' }]);
     expect(withMoves(renewal, [item('1', '2027-01-08')], TODAY, movesToFit(a), 0, twelve).status).toBe('on-track');
     const tight = paceOf(past(60, 60, 60, 60, 60, 60, 60, 60));
     expect(movesToFit(on('2027-02-02', tight))).toMatchObject([{ to: '2027-01-08' }]);

@@ -4,9 +4,9 @@ import { alertText, daily, nextAlert, onIssueUpdated, worthChecking } from '../s
 import { loadDemo, removeDemo } from '../src/backend/demo';
 import { onConnectionChange } from '../src/backend/graph';
 import { handler } from '../src/backend/resolver';
-import { checkAgreementAction, draftAction, listAgreementsAction, whatIfAction } from '../src/backend/rovo';
+import { addAgreementAction, changeDatesAction, checkAgreementAction, draftAction, listAgreementsAction, readContractAction, whatIfAction } from '../src/backend/rovo';
 import * as service from '../src/backend/service';
-import { addDays, assess, movesToFit, todayIn, withMoves } from '../src/engine';
+import { addDays, assess, movesToFit, sampleContract, todayIn, withMoves } from '../src/engine';
 import { listAgreements } from '../src/backend/store';
 import type { AgreementInput } from '../src/shared';
 
@@ -427,6 +427,26 @@ describe('past work in Jira', () => {
     expect(v.assessment).toMatchObject({ status: 'at-risk', likelyFinish: day(77), pace: { count: 10, lateCount: 10 } });
     expect((await service.moveDates(id, movesToFit(v.assessment), me)).assessment.status).toBe('on-track');
   });
+  it('sees through due dates that were pushed back', async () => {
+    await setup(contract, day(65));
+    const old = history(10, 12);
+    // Six were given a new date once they were running late, so Jira shows them on time.
+    for (const i of old.slice(0, 6)) { i.dateChanges = [{ from: i.dueDate!, to: day(-8) }, { from: day(-8), to: day(-3) }]; i.dueDate = day(-3); }
+    const look = async () => (await service.ledger(me)).agreements[0]!.assessment;
+    expect(await look()).toMatchObject({ status: 'at-risk', pace: { typicalDays: 12, lateCount: 10, hiddenLate: 6 } });
+    expect((await look()).pace!.items[0]).toMatchObject({ due: day(-15), movedTo: day(-3) });
+    state.changelogFails = true; // then the dates Jira shows now have to do
+    expect(await look()).toMatchObject({ status: 'on-track', pace: { typicalDays: 0, lateCount: 4, hiddenLate: 0 } });
+  });
+  it('takes a date that was added later as the first one, and one pulled forward as the new plan', async () => {
+    await setup(contract, day(65));
+    const [a, b] = history(8, 0);
+    a!.dateChanges = [{ from: null, to: day(-20) }, { from: day(-20), to: null }, { from: null, to: day(-3) }];
+    b!.dateChanges = [{ from: day(-1), to: day(-3) }];
+    const items = (await service.ledger(me)).agreements[0]!.assessment.pace!.items;
+    expect(items.find((i) => i.key === a!.key)).toMatchObject({ due: day(-20), movedTo: day(-3) });
+    expect(items.find((i) => i.key === b!.key)).toEqual({ key: b!.key, summary: b!.summary, due: day(-3), finished: day(-3) });
+  });
   it('ignores other projects and work the person cannot see', async () => {
     await setup(contract, day(65));
     history(10, 12, { projectId: '10001' });
@@ -499,5 +519,59 @@ describe('the answer in Jira search', () => {
     issue.dueDate = day(90);
     await changed(issue.id);
     expect(state.comments).toHaveLength(1);
+  });
+});
+
+describe('what the agent can change', () => {
+  const contract = { name: 'Ticket tool', project: 'LAB', contractText: sampleContract(today) };
+  type Read = { lastDay: string; notice: { period: string; contractSays: string }; problem?: string };
+  const read = async (over = {}) => (await readContractAction({ ...contract, ...over })) as Read;
+
+  it('adds a contract only with the last day the text gives', async () => {
+    const r = await read();
+    expect(r.notice).toMatchObject({ period: '90 days', contractSays: expect.stringContaining('ninety (90) days') });
+    expect(agreements()).toEqual([]);
+    for (const lastDay of [undefined, addDays(r.lastDay, 1), 'yes']) expect(await addAgreementAction({ ...contract, lastDay })).toHaveProperty('problem', expect.stringContaining('Nothing was saved'));
+    expect(agreements()).toEqual([]);
+    const issue = addIssue({ dueDate: day(10) });
+    expect(await addAgreementAction({ ...contract, lastDay: r.lastDay, workItems: issue.key })).toMatchObject({ added: true, lastDayToCancel: r.lastDay, workFinishes: day(10) });
+    expect(agreements()[0]).toMatchObject({ projectId: '10000', shareInSearch: false, clause: expect.stringContaining('ninety'), terms: { cost: { amount: 18600 }, renewMonths: 12 }, issueIds: [issue.id] });
+    expect(await read()).toHaveProperty('problem', expect.stringContaining('already has'));
+  });
+  it('says so when the agreement is saved but the work cannot be linked', async () => {
+    const { lastDay } = await read();
+    expect(await addAgreementAction({ ...contract, lastDay, workItems: 'LAB-999' })).toMatchObject({ added: true, problem: expect.stringContaining('LAB-999') });
+    expect(agreements()).toHaveLength(1);
+  });
+  it('never lets the model overrule the contract or fill a gap by guessing', async () => {
+    expect((await read({ noticePeriod: '30 days' })).problem).toContain('The contract gives 90 days, not 30 days');
+    expect((await read({ endDate: day(400) })).problem).toContain('The contract gives');
+    expect((await read({ contractText: 'This agreement renews automatically each year.' })).problem).toMatch(/date it renews or ends, or how much notice.*Don't guess/);
+    const filled = await read({ contractText: 'This agreement renews automatically each year.', endDate: day(200), noticePeriod: '8 weeks' });
+    expect(filled).toMatchObject({ lastDay: day(144), notice: { period: '56 days', contractSays: null } });
+    expect((await read({ contractText: '' })).problem).toContain('exact words');
+  });
+  it('asks which project, and needs an admin', async () => {
+    expect((await read({ project: undefined })).problem).toContain('Ask which project');
+    expect((await read({ project: 'Nope' })).problem).toContain('not an admin of a project called "Nope"');
+    const issue = addIssue();
+    expect(await read({ project: undefined, context: { jira: { issueKey: issue.key } } })).toHaveProperty('lastDay');
+    const { lastDay } = await read();
+    state.access.admin.clear();
+    expect(await addAgreementAction({ ...contract, lastDay })).toHaveProperty('problem', expect.stringContaining('Only a project admin'));
+    expect(agreements()).toEqual([]);
+  });
+  it('changes dates only to the ones the person was shown', async () => {
+    const { issue } = await setup({ kind: 'renews', ruleId: 'custom', notice: { count: 30, unit: 'days' }, renewMonths: 12 });
+    const { datesToConfirm } = (await checkAgreementAction({ agreement: 'River' })) as { datesToConfirm: string };
+    expect(datesToConfirm).toMatch(new RegExp(`^${issue.key} to \\d{4}-\\d{2}-\\d{2}$`));
+    for (const wrong of [undefined, 'yes', `${issue.key} to ${day(5)}`]) expect(await changeDatesAction({ agreement: 'River', datesToConfirm: wrong })).toHaveProperty('problem', expect.stringContaining('Nothing was changed'));
+    expect(issue.dueDate).toBe(day(90));
+    state.access.edit.clear();
+    expect(await changeDatesAction({ agreement: 'River', datesToConfirm })).toHaveProperty('problem', expect.stringContaining('permission'));
+    state.access.edit.add('10000');
+    expect(await changeDatesAction({ agreement: 'River', datesToConfirm })).toMatchObject({ status: 'on-track', changedInJira: [{ workItem: issue.key, from: day(90) }] });
+    expect(`${issue.key} to ${issue.dueDate}`).toBe(datesToConfirm);
+    expect(await changeDatesAction({ agreement: 'River', datesToConfirm })).toHaveProperty('problem', expect.stringContaining('No dates need to change'));
   });
 });

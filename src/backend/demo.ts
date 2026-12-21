@@ -1,6 +1,6 @@
 import { addDays, assess, paceOf, type Terms, type ISODate } from '../engine';
 import type { Agreement } from '../shared';
-import { UserError, createIssues, deleteIssue, finishIssue, getProject, projectAccess, taskTypeId } from './jira';
+import { UserError, createIssues, deleteIssue, finishIssue, getProject, projectAccess, setDueDate, taskTypeId } from './jira';
 import { deleteAgreement, listAgreements, putAgreement, putLinks } from './store';
 import { unpublish } from './graph';
 import { markWork } from './marks';
@@ -25,11 +25,12 @@ function endWithSundayCutoff(d: ISODate, notice: number): ISODate {
 /**
  * Finished work that shows a pattern: usually 12 days late. Jira records the finish as the
  * moment it is moved to Done, so each due date is set this many days before today.
+ * Some are then moved to today, as teams do, which makes them look on time in Jira.
  */
-const PAST_WORK: [summary: string, daysLate: number][] = [
-  ['Move payroll to the new provider', 18], ['Set up the new phone system', 16], ['Switch the expenses tool', 15],
+const PAST_WORK: [summary: string, daysLate: number, dateMoved?: 'moved'][] = [
+  ['Move payroll to the new provider', 18], ['Set up the new phone system', 16], ['Switch the expenses tool', 15, 'moved'],
   ['Replace the meeting room screens', 14], ['Move the shared calendar', 13], ['Close the old storage account', 12],
-  ['Order laptops for new starters', 12], ['Update the onboarding guide', 11], ['Review the travel policy', 0], ['Tidy up supplier records', -2],
+  ['Order laptops for new starters', 12, 'moved'], ['Update the onboarding guide', 11, 'moved'], ['Review the travel policy', 0], ['Tidy up supplier records', -2],
 ];
 
 export function demoAgreements(today: ISODate): DemoAgreement[] {
@@ -105,11 +106,11 @@ export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
   if ((await listAgreements()).some((g) => g.projectId === project.id && g.demoIssueIds)) throw new UserError('Demo data is already in this project. Remove it first.');
   const typeId = await taskTypeId(project.id);
 
-  const past = PAST_WORK.map(([summary, late]) => ({ summary, dueDate: addDays(who.today, -late), done: true }));
+  const past = PAST_WORK.map(([summary, late, moved]) => ({ summary, dueDate: addDays(who.today, -late), done: true, moved: !!moved }));
   const loaded: Agreement[] = [];
   for (const [n, d] of demoAgreements(who.today).entries()) {
     // Past work belongs to the project, not to an agreement. The first one only remembers it, for "Remove".
-    const made = [...d.work, ...(n === 0 ? past : [])];
+    const made: { summary: string; dueDate?: ISODate; done?: boolean; moved?: boolean }[] = [...d.work, ...(n === 0 ? past : [])];
     const all = await createIssues(project.id, typeId, made);
     const ids = all.slice(0, d.work.length);
     const at = new Date().toISOString();
@@ -122,7 +123,10 @@ export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
     // The agreement is saved before anything else can fail, so "Remove demo" always finds its issues.
     await putAgreement(agreement);
     await putLinks(agreement, ids, []);
-    await Promise.all(made.map((w, i) => (w.done ? finishIssue(all[i]!) : undefined)));
+    await Promise.all(made.map(async (w, i) => {
+      if (w.moved) await setDueDate(all[i]!, who.today);
+      if (w.done) await finishIssue(all[i]!);
+    }));
     loaded.push(agreement);
   }
   await label(loaded, who.today);

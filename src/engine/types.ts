@@ -113,8 +113,10 @@ export interface Assessment {
   /** The finish to expect if this work runs as late as past work did. Only when past work ran late. */
   likelyFinish?: ISODate;
   /** How past work went, when there is enough of it to say. */
+  /** How many past items would have finished in time with as much room as this plan has. */
+  odds?: { made: number; of: number };
   pace?: Pace;
-  /** The weekday to aim for, with room for the usual delay if there is time, and the open work due after it. */
+  /** The weekday to aim for, with room for delays like past ones if there is time, and the open work due after it. */
   aimFor: ISODate;
   toMove: WorkItem[];
   late: WorkItem[];

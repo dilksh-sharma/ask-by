@@ -2,7 +2,7 @@
 // The backend code under test is the real one; only these edges are replaced.
 import type { Agreement } from '../src/shared';
 
-export interface FakeIssue { id: string; key: string; projectId: string; summary: string; done: boolean; finished?: string; dueDate?: string; parentId?: string; restricted?: boolean; locked?: boolean }
+export interface FakeIssue { id: string; key: string; projectId: string; summary: string; done: boolean; finished?: string; dueDate?: string; dateChanges?: { from: string | null; to: string | null }[]; parentId?: string; restricted?: boolean; locked?: boolean }
 
 export const state = {
   issues: new Map<string, FakeIssue>(),
@@ -17,6 +17,7 @@ export const state = {
   nextId: 100,
   dueDateOnScreen: true,
   searchFails: false,
+  changelogFails: false,
   propertyFails: false,
   /** The searchable property on each issue. */
   marks: new Map<string, { status: string; lastDay: string; agreement: string }>(),
@@ -24,7 +25,7 @@ export const state = {
 
 export function reset() {
   state.issues.clear(); state.store.clear(); state.published.clear(); state.comments.length = 0;
-  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.propertyFails = false; state.marks.clear();
+  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.changelogFails = false; state.propertyFails = false; state.marks.clear();
   for (const k of ['browse', 'edit', 'admin'] as const) state.access[k] = new Set(['10000', '10001']);
 }
 
@@ -68,11 +69,21 @@ function jira(as: 'user' | 'app', path: string, init: { method?: string; body?: 
     if (project) {
       if (state.searchFails) return reply(500, {});
       return reply(200, { issues: all.filter((i) => sees(i) && i.projectId === project && i.done && i.dueDate)
-        .map((i) => ({ key: i.key, fields: { summary: i.summary, duedate: i.dueDate, resolutiondate: null, statuscategorychangedate: `${i.finished ?? new Date().toISOString().slice(0, 10)}T09:00:00.000+0000` } })) });
+        .map((i) => ({ id: i.id, key: i.key, fields: { summary: i.summary, duedate: i.dueDate, resolutiondate: null, statuscategorychangedate: `${i.finished ?? new Date().toISOString().slice(0, 10)}T09:00:00.000+0000` } })) });
     }
     const ids = /parent in \(([\d,]+)\)/.exec(body.jql)?.[1]?.split(',');
     if (!ids) return reply(400, { errorMessages: [`bad jql ${body.jql}`] });
     return reply(200, { issues: all.filter((i) => sees(i) && i.parentId && ids.includes(i.parentId)).map(raw) });
+  }
+  if (p === 'changelog/bulkfetch') {
+    if (state.changelogFails) return reply(500, {});
+    // One issue per page, so paging is always exercised.
+    const hits = all.filter((i) => sees(i) && i.dateChanges?.length && body.issueIdsOrKeys.includes(i.id));
+    const at = Number(body.nextPageToken ?? 0);
+    return reply(200, {
+      issueChangeLogs: hits.slice(at, at + 1).map((i) => ({ issueId: i.id, changeHistories: i.dateChanges!.map((c) => ({ items: [{ fieldId: 'duedate', ...c }] })) })),
+      ...(at + 1 < hits.length ? { nextPageToken: String(at + 1) } : {}),
+    });
   }
   if (p === 'mypermissions') {
     const id = url.searchParams.get('projectId')!;
@@ -110,6 +121,7 @@ function jira(as: 'user' | 'app', path: string, init: { method?: string; body?: 
   }
   if (issue && init.method === 'PUT') {
     if (issue.locked) return reply(400, { errors: { duedate: "Field 'duedate' cannot be set." } });
+    issue.dateChanges = [...(issue.dateChanges ?? []), { from: issue.dueDate ?? null, to: body.fields.duedate }];
     issue.dueDate = body.fields.duedate;
     return reply(204);
   }

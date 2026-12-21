@@ -83,19 +83,22 @@ modules:
     - key: ask-by-agent
       name: Ask By
       description: Tells you the last day you can cancel a contract or ask for more
-        time, whether your Jira work will be done by then, and drafts the
-        letter.
+        time, and whether your Jira work will be done by then. Adds contracts,
+        fixes the dates and drafts the letter.
       icon: resource:icons;ask-by.svg
       prompt: resource:prompts;agent.md
       conversationStarters:
         - Which contracts renew soon, and can we still cancel?
         - Will this work be finished before the last day to cancel?
-        - What happens if this slips by three weeks?
+        - Add a contract from this page or from text I paste
       actions:
         - list-agreements
         - check-agreement
         - what-if
         - draft-letter
+        - read-contract
+        - add-agreement
+        - change-dates
   rovo:mcp:
     - key: ask-by-mcp
       name: Ask By
@@ -104,6 +107,9 @@ modules:
         - check-agreement
         - what-if
         - draft-letter
+        - read-contract
+        - add-agreement
+        - change-dates
 
   action:
     - key: list-agreements
@@ -195,6 +201,129 @@ modules:
           required: false
           description: True only if the person says the agreed scope changes.
 
+    - key: read-contract
+      name: Read a contract
+      function: read-contract-fn
+      actionVerb: GET
+      description: Reads the renewal date, notice period, cost and last day to cancel out of contract text, with the sentence behind each one. Saves nothing. Use it before add-agreement.
+      inputs:
+        contractText:
+          title: Contract text
+          type: string
+          required: true
+          description: The contract's exact words about the term, renewal, notice, price and where notice goes. Copy them, never reword or shorten them.
+        name:
+          title: Name
+          type: string
+          required: true
+          description: What to call the agreement, such as Helpdesk software.
+        project:
+          title: Jira project
+          type: string
+          required: false
+          description: Key or name of the Jira project it belongs to. Leave empty to use the project on screen.
+        party:
+          title: Who it is with
+          type: string
+          required: false
+          description: The supplier, landlord, client or funder.
+        endDate:
+          title: End or renewal date
+          type: string
+          required: false
+          description: YYYY-MM-DD. Only if the text doesn't give it and the person told you. Never guess.
+        noticePeriod:
+          title: Notice period
+          type: string
+          required: false
+          description: Such as 90 days. Only if the text doesn't give it and the person told you. Never guess.
+        renewMonths:
+          title: Months in each renewal
+          type: number
+          required: false
+          description: Only if the text doesn't give it and the person told you.
+        renewsByItself:
+          title: Renews by itself
+          type: boolean
+          required: false
+          description: Only if the text doesn't say and the person told you.
+    - key: add-agreement
+      name: Add an agreement
+      function: add-agreement-fn
+      actionVerb: CREATE
+      description: Saves an agreement in Ask By and can link Jira work items to it. Use it only after read-contract, once the person has seen the last day and said yes.
+      inputs:
+        contractText:
+          title: Contract text
+          type: string
+          required: true
+          description: The contract's exact words about the term, renewal, notice, price and where notice goes. Copy them, never reword or shorten them.
+        name:
+          title: Name
+          type: string
+          required: true
+          description: What to call the agreement, such as Helpdesk software.
+        project:
+          title: Jira project
+          type: string
+          required: false
+          description: Key or name of the Jira project it belongs to. Leave empty to use the project on screen.
+        party:
+          title: Who it is with
+          type: string
+          required: false
+          description: The supplier, landlord, client or funder.
+        endDate:
+          title: End or renewal date
+          type: string
+          required: false
+          description: YYYY-MM-DD. Only if the text doesn't give it and the person told you. Never guess.
+        noticePeriod:
+          title: Notice period
+          type: string
+          required: false
+          description: Such as 90 days. Only if the text doesn't give it and the person told you. Never guess.
+        renewMonths:
+          title: Months in each renewal
+          type: number
+          required: false
+          description: Only if the text doesn't give it and the person told you.
+        renewsByItself:
+          title: Renews by itself
+          type: boolean
+          required: false
+          description: Only if the text doesn't say and the person told you.
+        lastDay:
+          title: Last day the person agreed to
+          type: string
+          required: true
+          description: The lastDay that read-contract returned, as YYYY-MM-DD.
+        workItems:
+          title: Work items to link
+          type: string
+          required: false
+          description: Jira keys of the work that must finish first, separated by commas.
+    - key: change-dates
+      name: Change the due dates
+      function: change-dates-fn
+      actionVerb: UPDATE
+      description: Changes Jira due dates so the work finishes in time. Use it only after check-agreement, once the person has seen datesToConfirm and said yes.
+      inputs:
+        agreement:
+          title: Agreement
+          type: string
+          required: false
+          description: Agreement name or contract reference. Leave empty to use the work item.
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira key such as LAB-12. Leave empty to use the work item on screen.
+        datesToConfirm:
+          title: Dates the person agreed to
+          type: string
+          required: true
+          description: Exactly the datesToConfirm text that check-agreement returned.
   function:
     - key: resolver
       handler: index.handler
@@ -213,3 +342,9 @@ modules:
       handler: index.whatIfAction
     - key: draft-fn
       handler: index.draftAction
+    - key: read-contract-fn
+      handler: index.readContractAction
+    - key: add-agreement-fn
+      handler: index.addAgreementAction
+    - key: change-dates-fn
+      handler: index.changeDatesAction

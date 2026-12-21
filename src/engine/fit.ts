@@ -7,7 +7,7 @@ export interface Move { id: string; key: string; summary: string; from: ISODate;
 
 /**
  * The smallest set of date changes that makes the work finish in time, leaving room
- * for the project's usual delay when there are enough days left for that.
+ * for delays like the project's past ones when there are enough days left for that.
  * Whether people can really finish sooner is their call, so this only proposes.
  */
 export function movesToFit(a: Assessment): Move[] {

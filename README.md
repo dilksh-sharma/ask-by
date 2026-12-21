@@ -19,51 +19,40 @@ Trackers remind you of the date. Ask By reads the Jira work that has to be finis
 
 ## What it does
 
-- **Checks the plan against your history.** Jira knows when each finished item was due and when it was really done. Ask By takes the middle value of the last 50 and warns you while the plan still looks fine. Every item behind the number is listed. With fewer than 8, it says nothing.
+- **Checks the plan against your history.** Jira knows when each finished item was due and when it was really done. Ask By takes the middle value of the last 50, says how many would have made it with the room you have, and warns you while the plan still looks fine. Every item behind the number is listed. With fewer than 8, it says nothing.
+- **Sees through moved dates.** Push a due date back and late work looks on time. Ask By reads the change history and judges each item by the first date it was given. The later date is shown next to it, and never who moved it.
 - **Shows its track record.** Ask By tests the estimate on your own finished work, predicting each item from the others only. In the sample, due dates were off by 11 days on average and the estimate by 4. It shows this only when the estimate does better.
 - **Works in Jira search.** Linked work items carry the answer, so filters, boards, dashboards and automation can use it: `askByStatus = "likely-late" AND statusCategory != Done`, or `askByLastDay <= 14d`. Values are `late`, `likely-late`, `too-late`, `start-now`, `decide` and `ok`.
 - **Reads the contract.** Paste the text and it fills in the renewal date, notice period, length, cost and address, each with the sentence it came from. Anything that could be read two ways is left for you. This happens in your browser with fixed patterns, not AI, and works on English text.
 - **The day to start.** Say how long switching would take, and it counts back from the last day to cancel. Once the work has dates in Jira, those dates take over.
 - **One board.** Solid bar: time left to speak up. Hatching: it still runs, but it is too late. Red line: work that finishes too late. At the top: how much money renews by itself if nobody speaks.
 - **A panel on each work item** with the same answer, and a "What if it slips?" trial that changes nothing in Jira.
-- **Make it fit.** When work finishes too late, Ask By lists the work items, how much sooner each must finish, and the date to aim for, with room for your usual delay. Adjust the dates with the people doing the work, see the result, then change them in Jira with one confirmed click.
+- **Make it fit.** When work finishes too late, Ask By lists the work items, how much sooner each must finish, and the date to aim for, with enough room that three in four of your past items would have made it. Adjust the dates with the people doing the work, see the result, then change them in Jira with one confirmed click.
 - **A decision, not just a reminder.** Cancel it, ask for a shorter renewal, or keep it on purpose. If you cancel and the work would finish after the service stops, it warns you about that too.
 - **The letter.** Written from the stored dates and your own words. You send it. Ask By then shows it as unconfirmed until the supplier says yes in writing.
 - **Warnings in Jira**, on the work item that causes the problem, and again 7 days and 1 day before the last day.
-- **Rovo agent and MCP server** with four read-only actions: list agreements, check one, try a date, draft a letter.
+- **Rovo agent and MCP server.** Five actions only read: list agreements, check one, try a date, draft a letter, read a contract. Two make changes: add an agreement, and change the due dates so the work fits. The AI passes on the contract's words, and tested code works out the dates. Nothing is saved until someone agrees to the exact dates.
 - **Teamwork Graph connector**, so people can find shared agreements in Rovo and Search.
 
 ## Does it hold up on real work?
 
-We tested it on 3,213 finished work items from 28 projects on three public Jira sites (Atlassian, MongoDB and MariaDB). Each item was checked using only work finished before it.
+We tested it on 3,213 finished work items from 28 projects on three public Jira sites (Atlassian, MongoDB and MariaDB). Each item was predicted using only work finished before it, and judged against the first due date it was given.
 
-| With 2 days to spare, Ask By would have said | What really happened | Items |
-|---|---|---|
-| 29% make it | 37% did | 201 |
-| 67% make it | 70% did | 1,022 |
-| 82% make it | 80% did | 1,498 |
-| 94% make it | 87% did | 492 |
+**Jira's dates hide delays.** Nearly one in five items had its due date pushed back. Of the work that looks on time in Jira, 15% had missed its first date.
 
-- When a project's history ran late, the next item was late **66%** of the time. Otherwise it was **24%**.
-- **What it can't do:** it did not predict the exact finish day better than the due date did. So treat the likely finish as a warning, not a promise.
-- These are public software trackers, not business teams, and most of the late-running history comes from a few projects. The script is in `research/backtest.py`.
+| | Going by the dates Jira shows | Ask By, going by first dates | What really happened |
+|---|---|---|---|
+| Items that make it with 2 days to spare | 76% | 64% | **64%** |
+| With 7 days | 80% | 69% | **69%** |
+| With 14 days | 82% | 73% | **72%** |
 
-## Try it in 5 minutes
+**"Make it fit" gives the room it promises.** It picks dates that three in four past items would have met. With that much room, **74%** of the real items made it. With room for only the usual delay, 63% did.
 
-You need a Jira site where you administer a project that has the **Due date** field. Rovo is only needed for step 6.
+What it can't do:
 
-| Step | Do this | You should see |
-|---|---|---|
-| 1 | Open **Apps > Ask By**, pick a project and choose **Load sample agreements** | Five made-up agreements, with dates counted from today. Choose a project with little finished work, so the sample history decides the result |
-| 2 | Open **Helpdesk software** | The plan finishes 2 days early, but past work ran 12 days late, so it is **Likely to finish late**. Open **How past work went** to see the items |
-| 3 | Under **Make it fit**, choose **Change these dates in Jira** and confirm | The status changes to **Work fits**, and both work items have new due dates in Jira |
-| 4 | In Jira, open **Move patient forms and launch** and move its due date three weeks later | After a few seconds, a comment from Ask By: ask for more time, and by when |
-| 5 | Back in Ask By, choose **Add an agreement**, then **Try a sample contract** | The dates, notice and cost filled in, each with the sentence it came from |
-| 6 | In Rovo, pick the **Ask By** agent and ask "Which contracts renew soon, and can we still cancel?" | The same dates as the board, and the reason for each |
-
-**Remove sample agreements** deletes the samples and their work items, and nothing else.
-
-**What is real and what is made up:** the sample companies, contracts, costs and finished work are invented. The Jira work items, due dates, comments, date rules and letters are real, and sample agreements go through the same code as your own.
+- It doesn't predict the exact finish day better than the due date does. So treat the likely finish as a warning, not a promise.
+- It is right on average, and less sharp for one item. Where it said 34% would make it, 43% did. Where it said 81%, 74% did.
+- These are public software trackers, not business teams. Repeat the test on your own data with `research/backtest.py`.
 
 ## Notice periods
 
@@ -82,7 +71,7 @@ The signed contract always comes first. Ask By is a planning aid, not legal advi
 
 ## Choices worth knowing
 
-- **No AI decides a date.** Dates, statuses and letters come from plain, tested code. Rovo passes on the answer and the reason.
+- **No AI decides a date.** Dates, statuses and letters come from plain, tested code. Rovo passes on the answer and the reason. If the agent gives a date the contract contradicts, or one the person wasn't shown, Ask By refuses it.
 - **No false all-clear.** If work has no date, or you aren't allowed to see it, the answer is "Can't tell yet".
 - **An unanswered request doesn't count as safe.** Asking for a shorter renewal does not stop the old one, so warnings return as the last day gets close.
 - **Your permissions apply.** Screens and Rovo read Jira as you. Restricted work is counted, never named.
@@ -122,7 +111,7 @@ To use Ask By's tools from another AI app over MCP, an admin has to switch them 
 
 ## Limits
 
-- The history check is a pattern, not a promise. It covers the whole project, and if people move a due date later in Jira, the original delay is hidden, so real delays can be longer.
+- The history check is a pattern, not a promise. It covers the whole project, and it can't tell a delay from a plan that changed for a good reason. Either way, the work wasn't done by the first date.
 - The contract reader takes pasted text, not files, and can miss unusual wording. Check each value against its sentence. It is not legal advice.
 - An agreement covers one Jira project, and follows linked work items and the items directly inside them.
 - Weekends are handled; public holidays are not.

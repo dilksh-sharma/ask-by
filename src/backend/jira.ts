@@ -1,5 +1,5 @@
 import api, { route, type Route } from '@forge/api';
-import { isISODate, type PastItem, type WorkItem } from '../engine';
+import { isISODate, type ISODate, type PastItem, type WorkItem } from '../engine';
 import type { Project } from '../shared';
 
 /** Whose permissions a call runs with. The UI and Rovo always use 'user'; only background jobs use 'app'. */
@@ -93,20 +93,57 @@ export async function getChildRefs(parentIds: string[]): Promise<{ refs: { id: s
 
 const PAST_ITEMS = 50;
 
-/** The last finished work in a project that had a due date, newest first. Jira knows both dates. */
+interface DateChange { from: ISODate | undefined; to: ISODate | undefined }
+
+/** Every change made to these items' due dates, oldest first, by issue id. */
+async function dueDateChanges(ids: string[], as: As): Promise<Map<string, DateChange[]>> {
+  const changes = new Map<string, DateChange[]>();
+  const day = (v?: string | null) => (isISODate(v?.slice(0, 10)) ? v!.slice(0, 10) : undefined);
+  let nextPageToken: string | undefined;
+  do {
+    const res = await call<{ issueChangeLogs?: { issueId: string; changeHistories: { items: { fieldId?: string; from?: string | null; to?: string | null }[] }[] }[]; nextPageToken?: string | null }>(
+      as, route`/rest/api/3/changelog/bulkfetch`,
+      { issueIdsOrKeys: ids, fieldIds: ['duedate'], ...(nextPageToken ? { nextPageToken } : {}) },
+    );
+    for (const { issueId, changeHistories } of res.issueChangeLogs ?? []) {
+      const found = changeHistories.flatMap((h) => h.items.filter((i) => i.fieldId === 'duedate').map((i) => ({ from: day(i.from), to: day(i.to) })));
+      changes.set(String(issueId), [...(changes.get(String(issueId)) ?? []), ...found]);
+    }
+    nextPageToken = res.nextPageToken ?? undefined;
+  } while (nextPageToken);
+  return changes;
+}
+
+/** The first due date an item was ever given. */
+const firstDate = (changes: DateChange[] = []): ISODate | undefined =>
+  [changes[0]?.from, ...changes.map((c) => c.to)].find((d) => d !== undefined);
+
+/**
+ * The last finished work in a project that had a due date, newest first. A date that was pushed
+ * back hides a delay, so each item is judged by its first date. One pulled forward is a new plan.
+ */
 export async function getPast(projectId: string, as: As): Promise<PastItem[]> {
   if (!/^\d+$/.test(projectId)) return [];
-  const res = await call<{ issues: { key: string; fields: { summary?: string; duedate?: string | null; resolutiondate?: string | null; statuscategorychangedate?: string | null } }[] }>(
+  const res = await call<{ issues: { id: string; key: string; fields: { summary?: string; duedate?: string | null; resolutiondate?: string | null; statuscategorychangedate?: string | null } }[] }>(
     as, route`/rest/api/3/search/jql`,
     {
       jql: `project = ${projectId} AND statusCategory = Done AND duedate IS NOT EMPTY ORDER BY statusCategoryChangedDate DESC`,
       fields: ['summary', 'duedate', 'resolutiondate', 'statuscategorychangedate'], maxResults: PAST_ITEMS,
     },
   );
-  return res.issues.flatMap(({ key, fields: f }) => {
+  let changes = new Map<string, DateChange[]>();
+  try {
+    if (res.issues.length) changes = await dueDateChanges(res.issues.map((i) => i.id), as);
+  } catch (e) {
+    console.error(`Could not read moved due dates in project ${projectId}`, e); // go by the dates Jira shows now
+  }
+  return res.issues.flatMap(({ id, key, fields: f }) => {
     // Some workflows never set a resolution, so fall back to the day it moved to Done.
     const finished = (f.resolutiondate ?? f.statuscategorychangedate ?? '').slice(0, 10);
-    return isISODate(f.duedate) && isISODate(finished) ? [{ key, summary: f.summary ?? '', due: f.duedate, finished }] : [];
+    if (!isISODate(f.duedate) || !isISODate(finished)) return [];
+    const first = firstDate(changes.get(id));
+    const pushedBack = first !== undefined && first < f.duedate;
+    return [{ key, summary: f.summary ?? '', due: pushedBack ? first : f.duedate, finished, ...(pushedBack ? { movedTo: f.duedate } : {}) }];
   });
 }
 

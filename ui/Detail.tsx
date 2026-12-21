@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  CUSTOM_RULE, addDays, daysLate, daysSooner, draftProblems, formatLong, formatShort, isISODate, movesToFit, pickRoute, plural, renewalText, ruleFor, suggestedEnd, trackRecord, whatIf, withMoves, writeDraft,
+  CUSTOM_RULE, addDays, daysLate, daysSooner, draftProblems, formatLong, formatShort, isISODate, latenessText, movesToFit, pickRoute, plural, renewalText, ruleFor, suggestedEnd, trackRecord, whatIf, withMoves, writeDraft,
   type Assessment, type ISODate, type Status,
 } from '../src/engine';
 import type { AgreementView, Decision, Outcome } from '../src/shared';
@@ -76,20 +76,20 @@ export function TryDate({ view, issueId, onTry }: { view: AgreementView; issueId
 export function PastWork({ a }: { a: Assessment }) {
   const { pace } = a;
   if (!pace || !a.projectedFinish) return null;
-  const { count, lateCount, typicalDays: n, items } = pace;
+  const { count, typicalDays: n, items } = pace;
   const record = n > 0 ? trackRecord(pace) : undefined;
   const result = (d: number) => (d > 0 ? `${plural(d, 'day')} late` : d < 0 ? `${plural(-d, 'day')} early` : 'On time');
   return (
     <details className="past">
       <summary>How past work went: {n > 0 ? `usually ${plural(n, 'day')} late` : 'usually on time'}</summary>
-      <p className="hint">{lateCount} of the last {count} finished work items in this project were late. The middle one sets the number, so one very late item can't change it. It is about the project, not any person.</p>
+      <p className="hint">{latenessText(pace)}. The middle one sets the number, so one very late item can't change it. It is about the project, not any person.</p>
       {record && <p><b>Does this work? Tested on your own finished work:</b> due dates were off by {plural(record.planOff, 'day')} on average. Ask By's estimate was off by {record.estimateOff}, using only the other items each time.</p>}
       <div className="scroll">
         <table>
-          <thead><tr><th>Finished work</th><th>Due</th><th>Finished</th><th>Result</th></tr></thead>
+          <thead><tr><th>Finished work</th><th>First due date</th><th>Finished</th><th>Result</th></tr></thead>
           <tbody>
             {items.slice(0, 12).map((p) => (
-              <tr key={p.key}><td><b>{p.key}</b> {p.summary}</td><td className="num">{formatShort(p.due)}</td><td className="num">{formatShort(p.finished)}</td><td>{result(daysLate(p))}</td></tr>
+              <tr key={p.key}><td><b>{p.key}</b> {p.summary}</td><td className="num">{formatShort(p.due)}{p.movedTo && <span className="hint">Moved to {formatShort(p.movedTo)}</span>}</td><td className="num">{formatShort(p.finished)}</td><td>{result(daysLate(p))}</td></tr>
             ))}
           </tbody>
         </table>
@@ -113,7 +113,7 @@ export function Fit({ view, onChange }: { view: AgreementView; onChange: Change 
   const after = bad ? undefined : withMoves(agreement.terms, items, a.today, moves, a.hiddenCount, a.pace);
   const over = after?.daysOver ?? 0;
   const stillSlips = after?.status === 'at-risk';
-  const delay = after?.likelyFinish ? after.pace!.typicalDays : 0;
+  const odds = after?.odds;
   const goal = a.limit === a.askBy ? 'the last day to cancel' : `it ${a.kind === 'renews' ? 'stops' : 'ends'}`;
 
   return (
@@ -142,7 +142,7 @@ export function Fit({ view, onChange }: { view: AgreementView; onChange: Change 
         {bad ? 'Choose a date from today on for each work item.'
           : over > 0 ? `With these dates the work still finishes ${plural(over, 'day')} after ${goal}.`
             : stillSlips ? `This plan fits, but going by past work it would finish about ${formatShort(after!.likelyFinish!)}, after ${goal}.`
-              : `With these dates the work finishes on ${formatShort(after!.projectedFinish!)}, before ${goal}${delay ? `, with room for the usual ${delay}-day delay` : ''}.`}
+              : `With these dates the work finishes on ${formatShort(after!.projectedFinish!)}, before ${goal}.${odds ? ` ${odds.made} of the last ${odds.of} finished items would have made it with this much room.` : ''}`}
       </p>
       <div className="buttons">
         <ConfirmButton main label="Change these dates in Jira" confirm={`Change ${plural(changed.length, 'due date')} in Jira`} busy={busy || bad || !changed.length}

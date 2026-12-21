@@ -1,6 +1,6 @@
 import { addDays, addMonths, daysBetween, formatLong, formatMoney, formatShort, lastWeekdayOnOrBefore, maxDate, plural, type ISODate } from './dates';
 import { ruleFor, type Route } from './rules';
-import { madeItWith, type Pace } from './pace';
+import { GOOD_ODDS, latenessText, madeItWith, roomFor, type Pace } from './pace';
 import type { Assessment, ExtensionAnswers, Kind, Status, Terms, WorkItem } from './types';
 
 /** Inside this window people are told to act or check, even when the work fits. */
@@ -111,8 +111,9 @@ export function assess(terms: Terms, items: WorkItem[], today: ISODate, hiddenCo
   const likelyOver = likelyFinish ? daysBetween(limit, likelyFinish) : 0;
   const slips = !overruns && likelyOver > 0;
   const lastGoodDay = maxDate(lastWeekdayOnOrBefore(limit), today);
-  const roomy = lastWeekdayOnOrBefore(addDays(limit, -delay));
-  const aimFor = roomy >= today ? roomy : lastGoodDay <= limit ? lastGoodDay : limit;
+  // Leave enough room for good odds. Without the days for that, at least cover the usual delay.
+  const roomy = (pace ? [roomFor(pace), delay] : [0]).map((days) => lastWeekdayOnOrBefore(addDays(limit, -days))).find((d) => d >= today);
+  const aimFor = roomy ?? (lastGoodDay <= limit ? lastGoodDay : limit);
   const covered = request?.kind === 'extend' && (!finish || request.newEndDate >= finish);
 
   // Once open work has dates, those dates say whether it fits. Until then the team's own guess has to do.
@@ -133,7 +134,7 @@ export function assess(terms: Terms, items: WorkItem[], today: ISODate, hiddenCo
     if (late.length > 1) reasons.push(`${plural(late.length, 'work item')} finish after ${goal}.`);
   }
   if (finish && likelyFinish && pace && !['kept', 'closed', 'ended'].includes(status)) {
-    const usual = `Past work in this project usually finished ${plural(delay, 'day')} late (${pace.lateCount} of the last ${pace.count} items were late)`;
+    const usual = `Past work in this project usually finished ${plural(delay, 'day')} late (${latenessText(pace)})`;
     if (slips) {
       const spare = daysBetween(finish, limit);
       const made = madeItWith(pace, spare);
@@ -141,6 +142,10 @@ export function assess(terms: Terms, items: WorkItem[], today: ISODate, hiddenCo
       reasons.push(`${usual}. That would make it ${formatShort(likelyFinish)}, ${plural(likelyOver, 'day')} too late.`);
     } else reasons.push(overruns ? `${usual}, so it could be ${formatShort(likelyFinish)}.` : `${usual}. Even then, this would finish in time.`);
   }
+  // Dates can fit and still be a gamble, so say how often this much room was enough.
+  const odds = pace && finish && !overruns ? { made: madeItWith(pace, daysBetween(finish, limit)), of: pace.count } : undefined;
+  if (odds && !slips && odds.made < odds.of * GOOD_ODDS && !['kept', 'closed', 'ended'].includes(status))
+    reasons.push(`Only ${odds.made} of the last ${odds.of} finished items would have made it with this much room.`);
   if (renews) reasons.push(...renewalReasons(status, x));
   if (request?.kind === 'extend' && !covered)
     reasons.push(`The date you asked for, ${formatShort(request.newEndDate)}, no longer covers the work.`);
@@ -158,6 +163,7 @@ export function assess(terms: Terms, items: WorkItem[], today: ISODate, hiddenCo
     ...(finish ? { projectedFinish: finish, daysOver: daysOver!, driver: driver! } : {}),
     ...(likelyFinish ? { likelyFinish } : {}),
     ...(pace ? { pace } : {}),
+    ...(odds ? { odds } : {}),
     aimFor, toMove: work.lateFor(aimFor),
     late, undated, overdue, openCount: open.length, doneCount: items.length - open.length, hiddenCount,
     headline: renews ? renewalHeadline(status, x) : endingHeadline(status, x),
