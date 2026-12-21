@@ -34,7 +34,7 @@ const answer = (a: Assessment) => ({
   daysLeft: a.daysToAskBy,
   ...(a.startBy ? { startWorkBy: a.startBy } : {}),
   ...(a.projectedFinish ? { workFinishes: a.projectedFinish, workMustFinishBy: a.limit, daysTooLate: Math.max(0, a.daysOver ?? 0) } : {}),
-  ...(a.likelyFinish ? { likelyFinishGoingByPastWork: a.likelyFinish, pastWork: `${latenessText(a.pace!)}, usually by ${a.pace!.typicalDays} days`, ...checked(a) } : {}),
+  ...(a.likelyFinish ? { likelyFinishGoingByPastWork: a.likelyFinish, pastWork: `Work in this project usually finishes ${a.pace!.typicalDays} days late. ${latenessText(a.pace!)}.`, ...checked(a) } : {}),
   ...(a.odds ? { oddsGoingByPastWork: `${a.odds.made} of the last ${a.odds.of} finished items would have made it with this much room` } : {}),
   ...(movesToFit(a).length ? { toFinishInTime: movesToFit(a).map((m) => ({ workItem: m.key, summary: m.summary, dueNow: m.from, mustFinishBy: m.to })), datesToConfirm: datesText(movesToFit(a)) } : {}),
   why: a.reasons,

@@ -1,5 +1,5 @@
 import { router } from '@forge/bridge';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { byUrgency, formatLong, formatMoney, formatShort, plural } from '../src/engine';
 import type { AgreementView, Ledger } from '../src/shared';
 import { api } from './api';
@@ -75,8 +75,32 @@ export function Page() {
   const load = useAction();
   const demo = useAction();
 
-  const refresh = useCallback(async () => setLedger(await api.ledger()), []);
-  useEffect(() => { void load.run(refresh); }, []);
+  // Counts what was shown, so an answer that was on its way when the person changed something is dropped.
+  const shown = useRef(0);
+  const show = useCallback((l: Ledger | ((l?: Ledger) => Ledger | undefined)) => { shown.current++; setLedger(l); }, []);
+  const refresh = useCallback(async () => show(await api.ledger()), []);
+  useEffect(() => {
+    void load.run(refresh);
+    // The Rovo chat sits beside this page and can change the same work, so read again when the person comes back from it.
+    let last = Date.now();
+    const again = async () => {
+      if (document.hidden || Date.now() - last < 5000) return;
+      last = Date.now();
+      const before = shown.current;
+      const l = await api.ledger();
+      if (before && before === shown.current) show(l);
+    };
+    const back = () => void again().catch(() => {});
+    const root = document.documentElement;
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    root.addEventListener('mouseenter', back);
+    return () => {
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+      root.removeEventListener('mouseenter', back);
+    };
+  }, []);
 
   if (!ledger) {
     return (
@@ -92,7 +116,7 @@ export function Page() {
   const first = agreements[0];
   const domain = first && domainOf(agreements.map((g) => g.assessment), agreements.flatMap((g) => askedFor(g) ?? []));
   const demoProjects = [...new Set(agreements.filter((g) => g.agreement.demoIssueIds && g.canAdmin).map((g) => g.agreement.projectId))];
-  const put = (v: AgreementView) => setLedger((l) => l && { ...l, agreements: [...l.agreements.filter((g) => g.agreement.id !== v.agreement.id), v] });
+  const put = (v: AgreementView) => show((l) => l && { ...l, agreements: [...l.agreements.filter((g) => g.agreement.id !== v.agreement.id), v] });
   const toggle = (id: string) => setOpenId(openId === id ? undefined : id);
 
   return (
