@@ -56,7 +56,11 @@ export interface AgreementInput {
 export type Decision = 'keep' | 'undo-keep' | 'next-term';
 export type Outcome = 'approved' | 'confirmed' | 'declined' | 'withdrawn';
 
-export interface Project { id: string; key: string; name: string; type?: string }
+export interface Project {
+  id: string; key: string; name: string; type?: string;
+  /** The person can both load the samples here and remove them again. */
+  samples?: boolean;
+}
 
 export interface Ledger { agreements: AgreementView[]; projects: Project[] }
 

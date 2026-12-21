@@ -10,13 +10,15 @@ export const state = {
     { id: '10000', key: 'LAB', name: 'Team space' },
     { id: '10001', key: 'OPS', name: 'Operations' },
   ],
-  access: { browse: new Set(['10000', '10001']), edit: new Set(['10000', '10001']), admin: new Set(['10000', '10001']) },
+  access: { browse: new Set(['10000', '10001']), edit: new Set(['10000', '10001']), admin: new Set(['10000', '10001']), delete: new Set(['10000', '10001']) },
   comments: [] as { issueId: string; text: string }[],
   store: new Map<string, unknown>(),
   published: new Map<string, unknown>(),
   nextId: 100,
   dueDateOnScreen: true,
   searchFails: false,
+  /** The day it is for Jira, when that differs from the browser. */
+  jiraDay: undefined as string | undefined,
   changelogFails: false,
   propertyFails: false,
   /** The searchable property on each issue. */
@@ -25,8 +27,8 @@ export const state = {
 
 export function reset() {
   state.issues.clear(); state.store.clear(); state.published.clear(); state.comments.length = 0;
-  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.changelogFails = false; state.propertyFails = false; state.marks.clear();
-  for (const k of ['browse', 'edit', 'admin'] as const) state.access[k] = new Set(['10000', '10001']);
+  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.jiraDay = undefined; state.changelogFails = false; state.propertyFails = false; state.marks.clear();
+  for (const k of ['browse', 'edit', 'admin', 'delete'] as const) state.access[k] = new Set(['10000', '10001']);
 }
 
 export function addIssue(over: Partial<FakeIssue> = {}): FakeIssue {
@@ -91,8 +93,12 @@ function jira(as: 'user' | 'app', path: string, init: { method?: string; body?: 
     return reply(200, { permissions: { BROWSE_PROJECTS: has(state.access.browse), EDIT_ISSUES: has(state.access.edit), ADMINISTER_PROJECTS: has(state.access.admin) } });
   }
   if (p === 'permissions/project')
-    return reply(200, { projects: [...(body.permissions[0] === 'BROWSE_PROJECTS' ? state.access.browse : state.access.admin)].map((id) => ({ id: Number(id) })) });
-  if (p === 'project/search') return reply(200, { values: state.projects.filter((x) => state.access.admin.has(x.id)) });
+  {
+    const need = (n: string) => ({ BROWSE_PROJECTS: state.access.browse, ADMINISTER_PROJECTS: state.access.admin, DELETE_ISSUES: state.access.delete }[n] ?? state.access.edit);
+    return reply(200, { projects: state.projects.filter((x) => body.permissions.every((n: string) => need(n).has(x.id))).map((x) => ({ id: Number(x.id) })) });
+  }
+  // As in Jira, a site admin finds every project here, even ones they don't administer.
+  if (p === 'project/search') return reply(200, { values: state.projects });
   if (p.startsWith('project/')) return reply(200, state.projects.find((x) => x.id === p.split('/')[1]));
   if (p === 'serverInfo') return reply(200, { baseUrl: 'https://example.atlassian.net' });
   if (/^issue\/createmeta\/\d+\/issuetypes$/.test(p)) return reply(200, { issueTypes: [{ id: '1', name: 'Epic', subtask: false, hierarchyLevel: 1 }, { id: '2', name: 'Task', subtask: false, hierarchyLevel: 0 }] });
@@ -116,9 +122,11 @@ function jira(as: 'user' | 'app', path: string, init: { method?: string; body?: 
     return reply(201, {});
   }
   if (issue && m[2] === 'transitions') {
-    if (init.method === 'POST') { issue.done = true; return reply(204); }
+    if (init.method === 'POST') { issue.done = true; if (state.jiraDay) issue.finished = state.jiraDay; return reply(204); }
     return reply(200, { transitions: [{ id: '31', to: { statusCategory: { key: 'done' } } }] });
   }
+  if (issue && !init.method?.match(/PUT|DELETE/) && url.searchParams.get('fields') === 'created')
+    return reply(200, { fields: { created: `${state.jiraDay ?? new Date().toISOString().slice(0, 10)}T09:00:00.000+0000` } });
   if (issue && init.method === 'PUT') {
     if (issue.locked) return reply(400, { errors: { duedate: "Field 'duedate' cannot be set." } });
     issue.dateChanges = [...(issue.dateChanges ?? []), { from: issue.dueDate ?? null, to: body.fields.duedate }];

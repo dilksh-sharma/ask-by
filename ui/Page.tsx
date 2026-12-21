@@ -40,15 +40,21 @@ const daysText = ({ assessment: a }: AgreementView) =>
 
 const NEEDS_WORK = 'askByStatus in ("late", "likely-late", "too-late", "start-now", "decide") AND statusCategory != Done ORDER BY duedate';
 
+/** Contracts usually live with these teams, so suggest one of theirs. */
+const CONTRACT_TEAM = /legal|contract|procure|purchas|vendor|supplier|finance|operations/i;
+
 function DemoLoader({ ledger, onDone }: { ledger: Ledger; onDone: () => Promise<void> }) {
-  const [projectId, setProject] = useState((ledger.projects.find((p) => p.type === 'business') ?? ledger.projects.find((p) => p.type === 'software') ?? ledger.projects[0])?.id ?? '');
+  const projects = ledger.projects.filter((p) => p.samples);
+  const business = projects.filter((p) => p.type === 'business');
+  const [projectId, setProject] = useState((business.find((p) => CONTRACT_TEAM.test(p.name)) ?? business[0] ?? projects.find((p) => p.type === 'software') ?? projects[0])?.id ?? '');
   const { busy, error, run } = useAction();
+  if (!projects.length) return <p className="hint">To load the samples, you need to be an admin of a project where you can also delete work items.</p>;
   return (
     <div>
       <div className="row">
         <Field label="Put sample agreements in" hint="Creates 5 made-up agreements and 19 work items, 11 of them finished. One button removes them all.">{(id) => (
           <select id={id} value={projectId} onChange={(e) => setProject(e.target.value)}>
-            {ledger.projects.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.key})</option>)}
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.key})</option>)}
           </select>
         )}</Field>
         <div className="buttons">

@@ -1,6 +1,6 @@
 import { addDays, assess, paceOf, type Terms, type ISODate } from '../engine';
 import type { Agreement } from '../shared';
-import { UserError, createIssues, deleteIssue, finishIssue, getProject, projectAccess, setDueDate, taskTypeId } from './jira';
+import { UserError, createIssues, dayCreated, deleteIssue, finishIssue, getProject, projectAccess, setDueDate, taskTypeId } from './jira';
 import { deleteAgreement, listAgreements, putAgreement, putLinks } from './store';
 import { unpublish } from './graph';
 import { markWork } from './marks';
@@ -97,36 +97,43 @@ async function label(made: Agreement[], today: ISODate): Promise<void> {
 
 async function requireAdmin(projectId: unknown): Promise<string> {
   if (typeof projectId !== 'string' || !/^\d+$/.test(projectId)) throw new UserError('Choose a Jira project.');
-  if (!(await projectAccess(projectId)).admin) throw new UserError('Only a project admin can load or remove demo data.');
+  if (!(await projectAccess(projectId)).admin) throw new UserError('Only a project admin can load or remove sample agreements.');
   return projectId;
+}
+
+/** Past work belongs to the project, not to an agreement. This one only remembers it, for "Remove". */
+async function addPast(agreement: Agreement, typeId: string, today: ISODate): Promise<void> {
+  // Counted from the day Jira will record as the finish, which can differ from the browser's.
+  const finish = (await dayCreated(agreement.issueIds[0]!)) ?? today;
+  const ids = await createIssues(agreement.projectId, typeId, PAST_WORK.map(([summary, late]) => ({ summary, dueDate: addDays(finish, -late) })));
+  agreement.demoIssueIds = [...agreement.issueIds, ...ids];
+  await putAgreement(agreement);
+  await Promise.all(PAST_WORK.map(async ([, , moved], i) => {
+    if (moved) await setDueDate(ids[i]!, finish);
+    await finishIssue(ids[i]!);
+  }));
 }
 
 export async function loadDemo(projectId: unknown, who: Who): Promise<void> {
   const project = await getProject(await requireAdmin(projectId));
-  if ((await listAgreements()).some((g) => g.projectId === project.id && g.demoIssueIds)) throw new UserError('Demo data is already in this project. Remove it first.');
+  if ((await listAgreements()).some((g) => g.projectId === project.id && g.demoIssueIds)) throw new UserError('Sample agreements are already in this project. Remove them first.');
   const typeId = await taskTypeId(project.id);
 
-  const past = PAST_WORK.map(([summary, late, moved]) => ({ summary, dueDate: addDays(who.today, -late), done: true, moved: !!moved }));
   const loaded: Agreement[] = [];
   for (const [n, d] of demoAgreements(who.today).entries()) {
-    // Past work belongs to the project, not to an agreement. The first one only remembers it, for "Remove".
-    const made: { summary: string; dueDate?: ISODate; done?: boolean; moved?: boolean }[] = [...d.work, ...(n === 0 ? past : [])];
-    const all = await createIssues(project.id, typeId, made);
-    const ids = all.slice(0, d.work.length);
+    const ids = await createIssues(project.id, typeId, d.work);
     const at = new Date().toISOString();
     const agreement: Agreement = {
       id: crypto.randomUUID(), projectId: project.id, projectKey: project.key,
       name: d.name, reference: d.reference, party: d.party, noticeTo: d.noticeTo ?? '', terms: d.terms,
-      issueIds: ids, demoIssueIds: all, shareInSearch: false, notify: true,
+      issueIds: ids, demoIssueIds: ids, shareInSearch: false, notify: true,
       createdAt: at, updatedAt: at, history: [{ at, text: 'Loaded as demo data' }],
     };
     // The agreement is saved before anything else can fail, so "Remove demo" always finds its issues.
     await putAgreement(agreement);
     await putLinks(agreement, ids, []);
-    await Promise.all(made.map(async (w, i) => {
-      if (w.moved) await setDueDate(all[i]!, who.today);
-      if (w.done) await finishIssue(all[i]!);
-    }));
+    await Promise.all(d.work.map((w, i) => (w.done ? finishIssue(ids[i]!) : undefined)));
+    if (n === 0) await addPast(agreement, typeId, who.today);
     loaded.push(agreement);
   }
   await label(loaded, who.today);

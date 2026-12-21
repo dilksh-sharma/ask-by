@@ -157,16 +157,24 @@ export async function projectAccess(projectId: string): Promise<ProjectAccess> {
   return { browse: has('BROWSE_PROJECTS'), edit: has('EDIT_ISSUES'), admin: has('ADMINISTER_PROJECTS') };
 }
 
-/** Ids of every project where the user holds this permission. */
-export async function projectsWith(permission: 'BROWSE_PROJECTS' | 'ADMINISTER_PROJECTS'): Promise<Set<string>> {
-  const res = await call<{ projects: { id: number | string }[] }>('user', route`/rest/api/3/permissions/project`, { permissions: [permission] });
+type Permission = 'BROWSE_PROJECTS' | 'ADMINISTER_PROJECTS' | 'CREATE_ISSUES' | 'EDIT_ISSUES' | 'SCHEDULE_ISSUES' | 'TRANSITION_ISSUES' | 'DELETE_ISSUES';
+
+/** Ids of every project where the user holds all of these permissions. */
+export async function projectsWith(...permissions: Permission[]): Promise<Set<string>> {
+  const res = await call<{ projects: { id: number | string }[] }>('user', route`/rest/api/3/permissions/project`, { permissions });
   return new Set(res.projects.map((p) => String(p.id)));
 }
 
 /** Projects this person can administer, for the "new agreement" form. */
 export async function adminProjects(): Promise<Project[]> {
-  const res = await call<{ values: (Project & { projectTypeKey?: string })[] }>('user', route`/rest/api/3/project/search?action=edit&maxResults=100&orderBy=name`);
-  return res.values.map(({ id, key, name, projectTypeKey }) => ({ id, key, name, ...(projectTypeKey ? { type: projectTypeKey } : {}) }));
+  const [res, admin, samples] = await Promise.all([
+    call<{ values: (Project & { projectTypeKey?: string })[] }>('user', route`/rest/api/3/project/search?action=edit&maxResults=100&orderBy=name`),
+    projectsWith('ADMINISTER_PROJECTS'),
+    projectsWith('ADMINISTER_PROJECTS', 'CREATE_ISSUES', 'EDIT_ISSUES', 'SCHEDULE_ISSUES', 'TRANSITION_ISSUES', 'DELETE_ISSUES'),
+  ]);
+  // For a site admin, this search also lists projects they don't administer.
+  return res.values.filter((p) => admin.has(String(p.id))).map(({ id, key, name, projectTypeKey }) =>
+    ({ id, key, name, ...(projectTypeKey ? { type: projectTypeKey } : {}), ...(samples.has(String(id)) ? { samples: true } : {}) }));
 }
 
 export async function getProject(projectId: string): Promise<Project> {
@@ -221,6 +229,13 @@ export async function createIssues(projectId: string, typeId: string, specs: { s
       throw new UserError('This project doesn\'t have the "Due date" field on its work items. Add it in project settings, or pick another project.');
     throw e;
   }
+}
+
+/** The day Jira says it is, in the time zone it uses for this person. Theirs in the browser can be a day off. */
+export async function dayCreated(issueId: string): Promise<ISODate | undefined> {
+  const { fields } = await call<{ fields: { created?: string } }>('user', route`/rest/api/3/issue/${issueId}?fields=created`);
+  const day = fields.created?.slice(0, 10);
+  return isISODate(day) ? day : undefined;
 }
 
 export async function setDueDate(issueId: string, dueDate: string): Promise<void> {

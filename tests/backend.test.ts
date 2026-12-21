@@ -38,6 +38,13 @@ describe('who can see and change what', () => {
     await expect(service.deleteAgreement(id)).rejects.toThrow('not found');
     await expect(service.linkIssues(id, ['LAB-1'], me)).rejects.toThrow('not found');
   });
+  it('offers a site admin only the projects they really administer, and samples only where they can be removed', async () => {
+    expect((await service.ledger(me)).projects.map((p) => [p.key, p.samples])).toEqual([['LAB', true], ['OPS', true]]);
+    state.access.delete.delete('10000');
+    expect((await service.ledger(me)).projects.map((p) => [p.key, p.samples])).toEqual([['LAB', undefined], ['OPS', true]]);
+    state.access.admin.delete('10000');
+    expect((await service.ledger(me)).projects.map((p) => p.key)).toEqual(['OPS']);
+  });
   it('needs project admin to change an agreement and edit rights to link work', async () => {
     const { id } = await setup();
     state.access.admin.clear();
@@ -301,6 +308,15 @@ describe('demo data', () => {
       'DEMO-2231': 'at-risk', 'DEMO-0417': 'start-now', 'DEMO-1180': 'too-late', 'DEMO-3310': 'on-track', 'DEMO-1874': 'ask-now',
     });
     await expect(loadDemo('10000', me)).rejects.toThrow('already');
+  });
+  it('shows the same past work wherever the person is, even when Jira is a day behind or ahead', async () => {
+    for (const jiraDay of [day(-1), today, day(1)]) {
+      reset();
+      state.jiraDay = jiraDay;
+      await loadDemo('10000', me);
+      const helpdesk = (await service.ledger(me)).agreements.find((v) => v.agreement.reference === 'DEMO-2231')!;
+      expect(helpdesk.assessment).toMatchObject({ status: 'at-risk', pace: { typicalDays: 12, count: 11, lateCount: 9, hiddenLate: 3 }, odds: { made: 2, of: 11 } });
+    }
   });
   it('removes only what it made', async () => {
     const { id, issue } = await setup();
