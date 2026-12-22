@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CUSTOM_RULE, addDays, daysLate, daysSooner, draftProblems, formatLong, formatShort, isISODate, latenessText, movesToFit, pickRoute, plural, renewalText, ruleFor, suggestedEnd, trackRecord, whatIf, withMoves, writeDraft,
   type Assessment, type ISODate, type Status,
@@ -100,7 +100,7 @@ export function PastWork({ a }: { a: Assessment }) {
 }
 
 /** The other way out: the late work, how much sooner it must finish, and a button that writes the dates to Jira once checked. */
-export function Fit({ view, onChange }: { view: AgreementView; onChange: Change }) {
+export function Fit({ view, onChange, onMoved }: { view: AgreementView; onChange: Change; onMoved: (text: string) => void }) {
   const { agreement, assessment: a, items } = view;
   const { busy, error, run } = useAction();
   const proposed = movesToFit(a);
@@ -146,7 +146,10 @@ export function Fit({ view, onChange }: { view: AgreementView; onChange: Change 
       </p>
       <div className="buttons">
         <ConfirmButton main label="Change these dates in Jira" confirm={`Change ${plural(changed.length, 'due date')} in Jira`} busy={busy || bad || !changed.length}
-          onConfirm={() => run(async () => onChange(await api.moveDates(agreement.id, changed.map(({ id, from, to }) => ({ id, from, to })))))} />
+          onConfirm={() => run(async () => {
+            onChange(await api.moveDates(agreement.id, changed.map(({ id, from, to }) => ({ id, from, to }))));
+            onMoved(`Changed in Jira: ${changed.map((m) => `${m.key} to ${formatShort(m.to)}`).join(', ')}.`);
+          })} />
       </div>
       <p className="hint">{a.kind === 'renews' && a.limit === a.askBy ? "If it can't be done sooner, ask for a shorter renewal below." : a.kind === 'ends' ? "If it can't be done sooner, ask for more time." : "If it can't be done sooner, ask the supplier for a few more weeks."}</p>
       <ErrorNote>{error}</ErrorNote>
@@ -377,11 +380,13 @@ export function Waiting({ view, onChange }: { view: AgreementView; onChange: Cha
 
 export function Detail({ view, onChange, onEdit, onDeleted }: { view: AgreementView; onChange: Change; onEdit: () => void; onDeleted: () => void }) {
   const [trial, setTrial] = useState<Assessment>();
+  const [moved, setMoved] = useState<string>();
+  const top = useRef<HTMLDivElement>(null);
   const { busy, error, run } = useAction();
   const { agreement } = view;
   const { terms } = agreement;
   const shown = trial ?? view.assessment;
-  const change: Change = (v) => { setTrial(undefined); onChange(v); };
+  const change: Change = (v) => { setTrial(undefined); setMoved(undefined); onChange(v); };
   const { request } = terms;
   const renews = terms.kind === 'renews';
   const oneTime = terms.oneTimeUsed ? 'Already used' : terms.oneTimeProhibited ? 'Not allowed by the award' : 'Still available';
@@ -394,10 +399,12 @@ export function Detail({ view, onChange, onEdit, onDeleted }: { view: AgreementV
   ];
 
   return (
-    <div className="detail">
+    <div className="detail" ref={top}>
+      {moved && <p className="fits moved" role="status">{moved}</p>}
       <div className={trial ? 'answer is-trial' : 'answer'}><Answer a={shown} noticeTo={agreement.noticeTo} clause={agreement.clause} requested={request?.kind === 'extend' ? request.newEndDate : undefined} /><PastWork a={shown} /></div>
       <TryDate key={agreement.updatedAt} view={view} onTry={setTrial} />
-      {view.canAdmin && !trial && <Fit key={`fit ${agreement.updatedAt}`} view={view} onChange={change} />}
+      {view.canAdmin && !trial && <Fit key={`fit ${agreement.updatedAt}`} view={view} onChange={change}
+        onMoved={(text) => { setMoved(text); requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }} />}
       {view.canAdmin && request && <Waiting key={request.kind + request.sentOn} view={view} onChange={change} />}
       {view.canAdmin && !request && renews && <Decide key={`decide ${agreement.updatedAt}`} view={{ ...view, assessment: shown }} onChange={change} />}
       {view.canAdmin && !request && !renews && NEEDS_LETTER.includes(shown.status) && (

@@ -9,6 +9,7 @@ import { ErrorNote, Field, useAction } from './parts';
 export function IssuePanel() {
   const [panel, setPanel] = useState<Panel>();
   const [trial, setTrial] = useState<Assessment>();
+  const [moved, setMoved] = useState<string>();
   const [choice, setChoice] = useState('');
   const load = useAction();
   const act = useAction();
@@ -69,13 +70,14 @@ export function IssuePanel() {
 
   const shown = trial ?? view.assessment;
   const request = view.agreement.terms.request;
-  const change = (v: AgreementView) => { setTrial(undefined); setPanel({ ...panel, view: v }); };
+  const change = (v: AgreementView) => { setTrial(undefined); setMoved(undefined); setPanel({ ...panel, view: v }); };
   return (
     <main className="panel">
       <p className="agreement-name">{view.agreement.name}{viaParent && <span className="hint"> (through {viaParent})</span>}</p>
       <div className={trial ? 'answer is-trial' : 'answer'}><Answer a={shown} clause={view.agreement.clause} requested={request?.kind === 'extend' ? request.newEndDate : undefined} /><PastWork a={shown} /></div>
       <TryDate key={JSON.stringify(view.items)} view={view} issueId={panel.issueId} onTry={setTrial} />
-      {canEdit && !trial && <Fit key={`fit ${view.agreement.updatedAt}`} view={view} onChange={change} />}
+      {moved && <p className="fits moved" role="status">{moved}</p>}
+      {canEdit && !trial && <Fit key={`fit ${view.agreement.updatedAt}`} view={view} onChange={change} onMoved={setMoved} />}
       {view.canAdmin && request && <Waiting view={view} onChange={change} />}
       {view.canAdmin && !request && view.agreement.terms.kind === 'renews' && <Decide view={{ ...view, assessment: shown }} onChange={change} />}
       {view.canAdmin && !request && view.agreement.terms.kind === 'ends' && NEEDS_LETTER.includes(shown.status) && (

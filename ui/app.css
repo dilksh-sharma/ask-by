@@ -176,6 +176,7 @@ td.end { text-align: right; padding-right: 0; }
 .keep { display: grid; gap: 12px; justify-items: start; }
 .careful { color: var(--warn); font-weight: 500; }
 .fits { color: var(--good); font-weight: 500; }
+.moved { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--good); background: color-mix(in srgb, var(--good) 8%, transparent); }
 .fit { display: grid; gap: 8px; }
 .fit .buttons { padding-top: 0; }
 .fit td .hint, .past td .hint { display: block; margin-top: 4px; }
