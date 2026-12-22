@@ -2,6 +2,7 @@ import { getAppContext } from '@forge/api';
 import { graph, types } from '@forge/teamwork-graph';
 import { formatLong, type Assessment } from '../engine';
 import type { Agreement } from '../shared';
+import { ICON_URL } from './icon';
 import { siteUrl } from './jira';
 import { deleteConnection, listConnections, listAgreements, putConnection } from './store';
 import { loadAgreements } from './views';
@@ -34,7 +35,7 @@ export function toDocument(g: Agreement, a: Assessment, pageUrl: string, now: nu
     lastUpdatedAt: new Date(now).toISOString(),
     permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
     'atlassian:document': {
-      type: { category: 'DOCUMENT', mimeType: 'text/plain' },
+      type: { category: 'DOCUMENT', mimeType: 'text/plain', iconUrl: ICON_URL },
       content: { mimeType: 'text/plain', text },
       labels: ['agreement', a.kind === 'renews' ? 'renewal' : 'end date'],
     },
