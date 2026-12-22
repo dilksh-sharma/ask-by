@@ -2,6 +2,10 @@
 
 **Your plan says you'll cancel in time. Your history says you won't.**
 
+**[Try it in 5 minutes](JUDGES.md)** · [Install link](INSTALL_LINK) · [Video](VIDEO_LINK) · Forge app for Jira, with a Rovo agent, MCP tools and a Teamwork Graph connector
+
+![The Ask By board in Jira: five agreements, the last day to act on each, and the Jira work that has to finish first](docs/board.png)
+
 A software contract renews on 10 April. The notice period is 90 days, so the last day to cancel is really 10 January. The team plans to leave, but moving to the new tool takes until February, and nobody puts those two dates side by side. The contract renews for another year.
 
 Trackers remind you of the date. Ask By reads the Jira work that has to be finished first, compares it with how late your past work really finished, and tells you whether you will make it.

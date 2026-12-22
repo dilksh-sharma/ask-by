@@ -68,6 +68,31 @@ function DemoLoader({ ledger, onDone }: { ledger: Ledger; onDone: () => Promise<
   );
 }
 
+const TOUR_CLOSED = 'ask-by-tour-closed';
+const tourClosed = () => { try { return localStorage.getItem(TOUR_CLOSED) === '1'; } catch { return false; } };
+
+/** A short walk through the samples, for someone seeing Ask By for the first time. */
+function Tour({ agreements, onOpen }: { agreements: AgreementView[]; onOpen: (id: string) => void }) {
+  const [closed, setClosed] = useState(tourClosed);
+  const helpdesk = agreements.find((g) => g.agreement.reference === 'DEMO-2231' && g.agreement.demoIssueIds);
+  if (closed || !helpdesk) return null;
+  const key = helpdesk.assessment.driver?.key;
+  const close = () => { setClosed(true); try { localStorage.setItem(TOUR_CLOSED, '1'); } catch { /* the box comes back next time */ } };
+  return (
+    <section className="tour" aria-label="Try the samples">
+      <div className="tour-head">
+        <h2>Try the samples in three steps</h2>
+        <button type="button" className="subtle" onClick={close}>Hide</button>
+      </div>
+      <ol>
+        <li><button type="button" className="link" onClick={() => onOpen(helpdesk.agreement.id)}>Open Helpdesk software</button>. Its Jira dates fit, but this project's past work usually ran late, and three items only look on time because their due dates were moved. Open <i>How past work went</i> to see each one.</li>
+        <li>Under <i>Make it fit</i>, see which dates have to move and how likely the new plan is to hold. Nothing changes in Jira until you click.</li>
+        <li>Open <b>Ask Rovo</b>, choose the <b>Ask By</b> agent and ask <i>Will the helpdesk work be done in time?</i>{key ? <> Or open {key} in Jira and choose <b>Ask By</b> from its apps button.</> : null}</li>
+      </ol>
+    </section>
+  );
+}
+
 export function Page() {
   const [ledger, setLedger] = useState<Ledger>();
   const [openId, setOpenId] = useState<string>();
@@ -140,6 +165,8 @@ export function Page() {
           {ledger.projects.length ? <DemoLoader ledger={ledger} onDone={refresh} /> : <p className="hint">You need to be a project admin to add an agreement.</p>}
         </div>
       )}
+
+      {first && !form && <Tour agreements={agreements} onOpen={(id) => setOpenId(id)} />}
 
       {first && domain && (
         <div className="board">
