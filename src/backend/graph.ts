@@ -53,6 +53,7 @@ async function send(connectionIds: string[], docs: types.DocumentObject[]): Prom
       const res = await graph.setObjects({ objects: docs.slice(i, i + 100), connectionId });
       const rejected = res.results?.rejected ?? [];
       if (!res.success || rejected.length) console.error('Teamwork Graph rejected agreements', { error: res.error, rejected: JSON.stringify(rejected).slice(0, 1000) });
+      else console.log(`Sent ${docs.slice(i, i + 100).length} shared agreements to Teamwork Graph`);
     }
 }
 
