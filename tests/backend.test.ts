@@ -193,6 +193,7 @@ describe('renewals', () => {
   it('never publishes the cost, and tells Rovo which letter to write only when asked', async () => {
     await setup({ ...contract, shareInSearch: true }, day(84));
     await onConnectionChange({ action: 'CREATED', connectionId: 'ari:cloud:graph::connection/1' });
+    expect(state.published.size).toBe(1);
     expect(JSON.stringify([...state.published.values()])).not.toContain('9,600');
     expect(await draftAction({ agreement: 'River' })).toHaveProperty('problem');
     expect(await draftAction({ agreement: 'River', cancel: true })).toMatchObject({ subject: expect.stringContaining('non-renewal') });

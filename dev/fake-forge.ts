@@ -185,7 +185,13 @@ export const kvs = {
 
 // --- @forge/teamwork-graph ---
 export const graph = {
-  setObjects: async ({ objects }: { objects: { id: string }[] }) => { objects.forEach((o) => state.published.set(o.id, o)); return { success: true }; },
+  // Like Teamwork Graph, rejects any link or icon that isn't a web address.
+  setObjects: async ({ objects }: { objects: { id: string; url?: string; 'atlassian:document'?: { type?: { iconUrl?: string } } }[] }) => {
+    const bad = objects.filter((o) => [o.url, o['atlassian:document']?.type?.iconUrl].some((u) => u !== undefined && !/^https:\/\//.test(u)));
+    if (bad.length) return { success: false, error: 'not a valid URL', results: { rejected: bad.map((o) => ({ id: o.id })) } };
+    objects.forEach((o) => state.published.set(o.id, o));
+    return { success: true };
+  },
   deleteObjectsByExternalId: async ({ externalIds }: { externalIds: string[] }) => { externalIds.forEach((id) => state.published.delete(id)); return { success: true }; },
 };
 export const types = {};
