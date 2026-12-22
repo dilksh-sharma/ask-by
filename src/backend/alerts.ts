@@ -1,8 +1,8 @@
-import { formatShort, plural, todayIn, type Assessment, type Status } from '../engine';
+import { daysBetween, formatShort, plural, todayIn, type Assessment, type Status } from '../engine';
 import type { Agreement } from '../shared';
 import { addComment, getIssues } from './jira';
 import { agreementOfIssue } from './service';
-import { getAlert, listAgreements, putAlert } from './store';
+import { getAlert, listAgreements, putAlert, type AlertState } from './store';
 import { publish, publishAll } from './graph';
 import { markWork } from './marks';
 import { loadAgreement, loadAgreements, type Loaded } from './views';
@@ -10,21 +10,30 @@ import { loadAgreement, loadAgreements, type Loaded } from './views';
 /** Remind again when this many days are left. */
 const REMIND_AT = [7, 1];
 
+/** The same warning on the same work item is not repeated within this many days, so dates moved back and forth don't fill it with comments. */
+const QUIET_DAYS = 7;
+
 const BAD: Status[] = ['start-now', 'at-risk', 'decide', 'ask-now', 'too-late', 'gap'];
+
 
 /**
  * Decides whether to speak. Speaks when the answer turns bad, when the last day
- * moves earlier while it is already bad, and at 7 days and 1 day left.
+ * moves earlier while it is already bad, and at 7 days and 1 day left. A warning
+ * already given on the same work item in the last week is not given again.
  */
-export function nextAlert(prev: { status: string; askBy: string; remindedAt?: number } | undefined, a: Assessment) {
+export function nextAlert(prev: AlertState | undefined, a: Assessment, issueId?: string) {
   const bad = BAD.includes(a.status);
   const turned = bad && (prev?.status !== a.status || a.askBy < prev.askBy);
+  const said = prev?.said;
+  const repeat = !!said && said.status === a.status && said.askBy === a.askBy && said.issueId === issueId && daysBetween(said.on, a.today) < QUIET_DAYS;
   const canAct = a.status === 'ask-now' || a.status === 'decide';
   const step = canAct ? REMIND_AT.filter((d) => a.daysToAskBy <= d).at(-1) : undefined;
   const reminded = prev?.askBy === a.askBy ? prev.remindedAt : undefined;
   const due = step !== undefined && (reminded === undefined || step < reminded);
   const remindedAt = step ?? reminded;
-  return { speak: turned || due, state: { status: a.status, askBy: a.askBy, ...(remindedAt !== undefined ? { remindedAt } : {}) } };
+  const speak = (turned && !repeat) || due;
+  const nowSaid = speak ? { status: a.status, askBy: a.askBy, on: a.today, ...(issueId ? { issueId } : {}) } : said;
+  return { speak, state: { status: a.status, askBy: a.askBy, ...(remindedAt !== undefined ? { remindedAt } : {}), ...(nowSaid ? { said: nowSaid } : {}) } };
 }
 
 export function alertText(g: Agreement, a: Assessment): string[] {
@@ -41,12 +50,12 @@ export function alertText(g: Agreement, a: Assessment): string[] {
 /** Compares with what people were last told and comments on the issue that sets the finish date. */
 async function tell(g: Agreement, { assessment: a, items }: Loaded): Promise<boolean> {
   const prev = await getAlert(g.id);
-  const { speak, state } = nextAlert(prev, a);
+  // With no dated work open, say it on the linked item people are most likely to be watching.
+  const where = a.driver ?? items.find((i) => !i.done) ?? items[0];
+  const { speak, state } = nextAlert(prev, a, where?.id);
   if (JSON.stringify(prev) === JSON.stringify(state)) return false;
   // Saved first: if the comment fails, silence is better than repeating it on every change.
   await putAlert(g.id, state);
-  // With no dated work open, say it on the linked item people are most likely to be watching.
-  const where = a.driver ?? items.find((i) => !i.done) ?? items[0];
   await markWork(g, a);
   if (speak && g.notify && where) await addComment(where.id, alertText(g, a));
   return true;

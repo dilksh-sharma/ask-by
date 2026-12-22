@@ -47,7 +47,7 @@ export async function deleteAgreement(g: Agreement): Promise<void> {
   await kvs.delete(`agreement:${g.id}`);
 }
 
-export interface AlertState { status: Status; askBy: string; remindedAt?: number }
+export interface AlertState { status: Status; askBy: string; remindedAt?: number; said?: { status: Status; askBy: string; on: string; issueId?: string } }
 export const getAlert = (id: string) => kvs.get<AlertState>(`alert:${id}`);
 export const putAlert = (id: string, a: AlertState) => kvs.set(`alert:${id}`, a);
 

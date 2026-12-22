@@ -31,7 +31,7 @@ The other samples show the other cases: *Design tool licences* is already too la
 
 1. Open any work item linked to Helpdesk software (the tour box names one) and choose **Ask By** from its apps button above the description. The panel gives the same answer, with the same *What if it slips?* check.
 2. Click **Show the work that needs action in Jira** at the bottom of the Ask By page. Ask By puts a field on linked work items, so ordinary Jira search works: `askByStatus = "likely-late" AND statusCategory != Done`, or `askByLastDay <= 14d`.
-3. Once a day Ask By comments on the work item that causes a problem, and again 7 days and 1 day before the last day. The first comment can take up to a day after installing.
+3. When the answer turns bad, Ask By comments on the work item that causes it: straight after a date change, or in the daily check. It reminds again 7 days and 1 day before the last day, and never repeats the same warning within a week. On a new install, the first comment can take up to a day.
 
 ## 5. Optional: the Ask By agent in Rovo
 

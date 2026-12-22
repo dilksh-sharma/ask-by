@@ -213,10 +213,22 @@ describe('alerts', () => {
     expect(state.comments).toHaveLength(1);
     expect(state.comments[0]!.text).toContain('"River sensors" ends on');
   });
-  it('speaks again after the problem was fixed and came back', async () => {
+  it('says a warning once when dates are moved back and forth', async () => {
     const { issue } = await setup();
-    for (const n of [114, 90, 114]) { issue.dueDate = day(n); await changed(issue.id); }
-    expect(state.comments).toHaveLength(2);
+    for (const n of [114, 90, 114, 90, 114]) { issue.dueDate = day(n); await changed(issue.id); }
+    expect(state.comments).toHaveLength(1);
+  });
+  it('speaks again when the problem comes back a week later, or on another work item', () => {
+    const terms = { kind: 'ends' as const, endDate: day(100), ruleId: 'nsf', oneTimeUsed: false, oneTimeProhibited: false };
+    const at = (n: number, on = today) => assess(terms, [{ id: '1', key: 'L-1', summary: '', done: false, dueDate: day(n) }], on);
+    const first = nextAlert(undefined, at(114), '1');
+    expect(first.speak).toBe(true);
+    const fixed = nextAlert(first.state, at(90), '1');
+    expect(fixed.speak).toBe(false);
+    expect(nextAlert(fixed.state, at(114), '1').speak).toBe(false);
+    expect(nextAlert(fixed.state, at(114), '2').speak).toBe(true);
+    const later = addDays(today, 8);
+    expect(nextAlert(nextAlert(first.state, at(90, later), '1').state, at(114, later), '1').speak).toBe(true);
   });
   it('stays silent when turned off, and ignores fields that move no date', async () => {
     const { issue } = await setup({ notify: false });
