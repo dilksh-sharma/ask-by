@@ -21,13 +21,14 @@ export const state = {
   jiraDay: undefined as string | undefined,
   changelogFails: false,
   propertyFails: false,
+  refuseAssociations: false,
   /** The searchable property on each issue. */
   marks: new Map<string, { status: string; lastDay: string; agreement: string }>(),
 };
 
 export function reset() {
   state.issues.clear(); state.store.clear(); state.published.clear(); state.comments.length = 0;
-  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.jiraDay = undefined; state.changelogFails = false; state.propertyFails = false; state.marks.clear();
+  state.nextId = 100; state.dueDateOnScreen = true; state.searchFails = false; state.jiraDay = undefined; state.changelogFails = false; state.propertyFails = false; state.refuseAssociations = false; state.marks.clear();
   for (const k of ['browse', 'edit', 'admin', 'delete'] as const) state.access[k] = new Set(['10000', '10001']);
 }
 
@@ -185,9 +186,9 @@ export const kvs = {
 
 // --- @forge/teamwork-graph ---
 export const graph = {
-  // Like Teamwork Graph, rejects any link or icon that isn't a web address.
-  setObjects: async ({ objects }: { objects: { id: string; url?: string; 'atlassian:document'?: { type?: { iconUrl?: string } } }[] }) => {
-    const bad = objects.filter((o) => [o.url, o['atlassian:document']?.type?.iconUrl].some((u) => u !== undefined && !/^https:\/\//.test(u)));
+  // Like Teamwork Graph, rejects any link or icon that isn't a web address. Tests can make it refuse links to work items too.
+  setObjects: async ({ objects }: { objects: { id: string; url?: string; associations?: unknown; 'atlassian:document'?: { type?: { iconUrl?: string } } }[] }) => {
+    const bad = objects.filter((o) => [o.url, o['atlassian:document']?.type?.iconUrl].some((u) => u !== undefined && !/^https:\/\//.test(u)) || (state.refuseAssociations && o.associations));
     if (bad.length) return { success: false, error: 'not a valid URL', results: { rejected: bad.map((o) => ({ id: o.id })) } };
     objects.forEach((o) => state.published.set(o.id, o));
     return { success: true };

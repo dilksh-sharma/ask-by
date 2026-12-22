@@ -290,6 +290,21 @@ describe('Teamwork Graph', () => {
     await service.deleteAgreement(id);
     expect(state.published.size).toBe(0);
   });
+
+  it('links the agreement to its work items by Jira id, never by key', async () => {
+    const { id, issue } = await setup({ shareInSearch: true });
+    await onConnectionChange({ action: 'CREATED', connectionId: 'ari:cloud:graph::connection/1' });
+    const doc = state.published.get(id) as { associations?: { set: { associationType: string; values: string[] }[] } };
+    expect(doc.associations?.set).toEqual([{ associationType: 'issueIdOrKeys', values: [issue.id] }]);
+  });
+
+  it('still shares the agreement if Teamwork Graph refuses the links to work items', async () => {
+    const { id } = await setup({ shareInSearch: true });
+    state.refuseAssociations = true;
+    await onConnectionChange({ action: 'CREATED', connectionId: 'ari:cloud:graph::connection/1' });
+    expect(state.published.get(id)).toBeDefined();
+    expect(state.published.get(id)).not.toHaveProperty('associations');
+  });
 });
 
 describe('Rovo actions', () => {

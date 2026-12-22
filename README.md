@@ -42,7 +42,7 @@ Trackers remind you of the date. Ask By reads the Jira work that has to be finis
 - **The letter.** Written from the stored dates and your own words. You send it. Ask By then shows it as unconfirmed until the supplier says yes in writing.
 - **Warnings in Jira**, on the work item that causes the problem, and again 7 days and 1 day before the last day.
 - **Rovo agent and MCP server.** Five actions only read: list agreements, check one, try a date, draft a letter, read a contract. Two make changes: add an agreement, and change the due dates so the work fits. The AI passes on the contract's words, and tested code works out the dates. Nothing is saved until someone agrees to the exact dates.
-- **Teamwork Graph connector**, so people can find shared agreements in Rovo and Search.
+- **Teamwork Graph connector**, so people can find shared agreements in Rovo and Search. Each one is linked to its Jira work items, and Jira still decides who can see them.
 
 ## Does it hold up on real work?
 

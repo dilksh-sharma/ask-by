@@ -10,7 +10,9 @@ const OBJECT_TYPE = 'atlassian:document';
 
 /**
  * What Rovo and Search can read about an agreement. Only agreements whose owner turned
- * sharing on get here, without the cost or any Jira issue: everyone on the site can see it.
+ * sharing on get here, without the cost: everyone on the site can see it. The linked work
+ * items go only as Jira ids, so Rovo can connect the agreement and its work, and Jira
+ * still decides who may see each work item.
  */
 export function toDocument(g: Agreement, a: Assessment, pageUrl: string, now: number): types.DocumentObject {
   const text = [
@@ -39,6 +41,13 @@ export function toDocument(g: Agreement, a: Assessment, pageUrl: string, now: nu
       content: { mimeType: 'text/plain', text },
       labels: ['agreement', a.kind === 'renews' ? 'renewal' : 'end date'],
     },
+    ...(g.issueIds.length && {
+      associations: {
+        updateSequenceNumber: now,
+        lastUpdatedAt: new Date(now).toISOString(),
+        set: [{ associationType: 'issueIdOrKeys', values: g.issueIds.slice(0, 500) }],
+      },
+    }),
   };
 }
 
@@ -47,13 +56,24 @@ async function pageUrl(): Promise<string> {
   return `${await siteUrl()}/jira/apps/${appAri.appId}/${environmentAri.environmentId}`;
 }
 
+async function sendOnce(connectionId: string, objects: types.DocumentObject[]): Promise<boolean> {
+  const res = await graph.setObjects({ objects, connectionId });
+  const rejected = res.results?.rejected ?? [];
+  if (res.success && !rejected.length) {
+    console.log(`Sent ${objects.length} shared agreements to Teamwork Graph`);
+    return true;
+  }
+  console.error('Teamwork Graph rejected agreements', { error: res.error, rejected: JSON.stringify(rejected).slice(0, 1000) });
+  return false;
+}
+
 async function send(connectionIds: string[], docs: types.DocumentObject[]): Promise<void> {
   for (const connectionId of connectionIds)
     for (let i = 0; i < docs.length; i += 100) {
-      const res = await graph.setObjects({ objects: docs.slice(i, i + 100), connectionId });
-      const rejected = res.results?.rejected ?? [];
-      if (!res.success || rejected.length) console.error('Teamwork Graph rejected agreements', { error: res.error, rejected: JSON.stringify(rejected).slice(0, 1000) });
-      else console.log(`Sent ${docs.slice(i, i + 100).length} shared agreements to Teamwork Graph`);
+      const batch = docs.slice(i, i + 100);
+      // The links to work items are extra. If Teamwork Graph refuses them, the agreements still go to search.
+      if (!(await sendOnce(connectionId, batch)) && batch.some((d) => d.associations))
+        await sendOnce(connectionId, batch.map(({ associations: _, ...d }) => d));
     }
 }
 
