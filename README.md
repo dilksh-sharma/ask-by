@@ -4,7 +4,7 @@
 
 **Your plan says you'll cancel in time. Your history says you won't.**
 
-**[Try it in 5 minutes](JUDGES.md)** · [Install link](INSTALL_LINK) · [Video](VIDEO_LINK) · Forge app for Jira, with a Rovo agent, MCP tools and a Teamwork Graph connector
+**[Try it in 5 minutes](JUDGES.md)** · [Install link](INSTALL_LINK) · [Video](https://youtu.be/nRraFTkG8Es) · Forge app for Jira, with a Rovo agent, MCP tools and a Teamwork Graph connector
 
 ![The Ask By board in Jira: five agreements, the last day to act on each, and the Jira work that has to finish first](docs/board.png)
 
