@@ -14,6 +14,12 @@ Trackers remind you of the date. Ask By reads the Jira work that has to be finis
 > The plan finishes on 8 Jan 2027, 2 days before the last day to cancel. Only 2 of the last 11 finished items would have made it with that much room. Past work in this project usually finished 12 days late (9 of the last 11 items were late). That would make it 20 Jan 2027, 10 days too late.
 > If nobody gives notice, it renews on 10 Apr 2027 for another 12 months ($48,000).
 
+<details><summary>The full answer for one agreement: past work by first due date, a what-if, and dates that fit</summary>
+
+![Helpdesk software opened: the warning, every finished item with its first due date and where it was moved, What if it slips, and Make it fit with new dates for two work items](docs/detail.png)
+
+</details>
+
 ## Who it helps
 
 | If nobody does anything | Examples | Who deals with it | What Ask By tells them |
